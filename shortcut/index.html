@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Familia – Atalho</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon-512.png" type="image/png" />
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0f9b8e, #2c3e50);
+      font-family: 'Inter', sans-serif;
+      color: #fff;
+    }
+    .btn {
+      padding: 1rem 2rem;
+      font-size: 1.2rem;
+      background: rgba(255, 255, 255, 0.2);
+      border: none;
+      border-radius: 0.8rem;
+      backdrop-filter: blur(8px);
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.2s, opacity 0.3s;
+    }
+    .btn:hover {
+      transform: scale(1.05);
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+  <button class="btn" onclick="window.location.href='https://familia-chi-lac.vercel.app/'">
+    Abrir Familia
+  </button>
+  <script>
+    // Register service worker for PWA capabilities
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('service-worker.js');
+    }
+  </script>
+</body>
+</html>

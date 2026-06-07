@@ -1,0 +1,17 @@
+{
+  "name": "Familia",
+  "short_name": "Familia",
+  "description": "Atalho para o aplicativo Família",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f9b8e",
+  "theme_color": "#2c3e50",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

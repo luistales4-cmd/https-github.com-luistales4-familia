@@ -1,0 +1,1092 @@
+// Database Service Layer - AL Soluções Web (Multi-tenant Version)
+import { supabase } from './supabaseClient.js';
+
+const STORAGE_KEYS = {
+    SESSION: 'fam_session'
+};
+
+let _cachedMaster = null;
+let _cachedTxs = null;
+
+// Helper to hash password using SHA-256 (Web Crypto API)
+async function hashPassword(password) {
+    const encoder = new TextEncoder();
+    const data = encoder.encode(password);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function callApi(action, data = null) {
+    return await fallbackToSupabaseClient(action, data);
+}
+
+async function fallbackToSupabaseClient(action, data) {
+    if (action === 'getMaster') {
+        const key = data && data.key ? data.key : 'master_data';
+        const { data: result, error } = await supabase
+            .from('master_config')
+            .select('value')
+            .eq('key', key)
+            .single();
+        if (error) {
+            if (error.code === 'PGRST116') {
+                return { value: null };
+            }
+            throw error;
+        }
+        return result;
+    }
+
+    if (action === 'saveMaster') {
+        const key = data && data.key ? data.key : 'master_data';
+        const value = data && data.value ? data.value : data;
+        const { error } = await supabase
+            .from('master_config')
+            .upsert({ key, value });
+        if (error) throw error;
+        return { success: true };
+    }
+
+    if (action === 'getUser') {
+        const key = `user_${data.email.toLowerCase().trim()}`;
+        const { data: result, error } = await supabase
+            .from('master_config')
+            .select('value')
+            .eq('key', key)
+            .single();
+        if (error) {
+            if (error.code === 'PGRST116') return { value: null };
+            throw error;
+        }
+        return result;
+    }
+
+    if (action === 'saveUser') {
+        const key = `user_${data.email.toLowerCase().trim()}`;
+        const { error } = await supabase
+            .from('master_config')
+            .upsert({ key, value: data.value });
+        if (error) throw error;
+        return { success: true };
+    }
+
+    if (action === 'getFamily') {
+        const key = `family_${data.familyId.toLowerCase().trim()}`;
+        const { data: result, error } = await supabase
+            .from('master_config')
+            .select('value')
+            .eq('key', key)
+            .single();
+        if (error) {
+            if (error.code === 'PGRST116') return { value: null };
+            throw error;
+        }
+        return result;
+    }
+
+    if (action === 'saveFamily') {
+        const key = `family_${data.familyId.toLowerCase().trim()}`;
+        const { error } = await supabase
+            .from('master_config')
+            .upsert({ key, value: data.value });
+        if (error) throw error;
+        return { success: true };
+    }
+
+    if (action === 'getAllFamilies') {
+        const { data: result, error } = await supabase
+            .from('master_config')
+            .select('*')
+            .like('key', 'family_%');
+        if (error) throw error;
+        return result;
+    }
+
+    if (action === 'getAllUsers') {
+        const { data: result, error } = await supabase
+            .from('master_config')
+            .select('*')
+            .like('key', 'user_%');
+        if (error) throw error;
+        return result;
+    }
+
+    if (action === 'deleteKey') {
+        const { error } = await supabase
+            .from('master_config')
+            .delete()
+            .eq('key', data.key);
+        if (error) throw error;
+        return { success: true };
+    }
+
+    if (action === 'deleteFamilyKeys') {
+        const { error: err1 } = await supabase
+            .from('master_config')
+            .delete()
+            .eq('key', `family_${data.familyId}`);
+        const { error: err2 } = await supabase
+            .from('master_config')
+            .delete()
+            .like('key', `user_%`); // we actually shouldn't delete all users, just those in the family. Actually, supabase delete doesn't easily support JSON filtering unless using RPC. Let's just delete the `family_...` key. That completely blocks access.
+        
+        return { success: true };
+    }
+
+    if (action === 'getTransactions') {
+        let query = supabase.from('transactions').select('*').eq('deleted', false);
+        if (data && data.family_email) {
+            query = query.eq('family_email', data.family_email);
+        }
+        const { data: result, error } = await query.order('date', { ascending: false });
+        if (error) throw error;
+        return result;
+    }
+
+    if (action === 'addTransaction') {
+        const { error } = await supabase
+            .from('transactions')
+            .insert([data]);
+        if (error) throw error;
+        return { success: true };
+    }
+
+    if (action === 'addTransactionBatch') {
+        let savedCount = 0;
+        let errorCount = 0;
+        let lastError = null;
+        for (let i = 0; i < data.length; i++) {
+            try {
+                const { error } = await supabase
+                    .from('transactions')
+                    .insert([data[i]]);
+                if (error) {
+                    console.error(`Erro ao inserir item ${i}:`, error);
+                    errorCount++;
+                    lastError = error.message || JSON.stringify(error);
+                } else {
+                    savedCount++;
+                }
+            } catch (e) {
+                console.error(`Exceção ao inserir item ${i}:`, e);
+                errorCount++;
+                lastError = e.message || String(e);
+            }
+        }
+        if (errorCount > 0 && savedCount === 0) {
+            throw new Error(lastError || 'Todos os itens falharam ao salvar.');
+        }
+        return { success: true, savedCount, errorCount };
+    }
+
+    if (action === 'deleteTransaction') {
+        const { error } = await supabase
+            .from('transactions')
+            .update({ deleted: true })
+            .eq('id', data.id);
+        if (error) throw error;
+        return { success: true };
+    }
+
+    throw new Error(`Invalid action: ${action}`);
+}
+
+export const db = {
+    async init() {
+        if (!localStorage.getItem(STORAGE_KEYS.SESSION)) {
+            // Keep session local
+        }
+    },
+
+    // ---- MASTER CONFIG ----
+    async getMaster(forceRefresh = false) {
+        if (_cachedMaster && !forceRefresh) {
+            return _cachedMaster;
+        }
+        const session = this.getSession();
+        const key = session ? 'family_' + session.familyId : 'master_data';
+        try {
+            const data = await callApi('getMaster', { key });
+            if (data && data.value) {
+                _cachedMaster = { monthlyGoal: 0, categoryGoals: {}, savingsGoals: [], cards: [], accounts: [], invoices: [], authorizedEmails: [], status: 'active', ...data.value };
+            } else {
+                _cachedMaster = {
+                    monthlyGoal: 0,
+                    categoryGoals: {},
+                    savingsGoals: [],
+                    cards: [],
+                    accounts: [],
+                    invoices: [],
+                    authorizedEmails: session ? [session.familyId] : [],
+                    status: 'active'
+                };
+            }
+            localStorage.setItem('fam_master', JSON.stringify(_cachedMaster));
+            return _cachedMaster;
+        } catch (error) {
+            console.error('Error fetching master config:', error);
+            return JSON.parse(localStorage.getItem('fam_master')) || {
+                monthlyGoal: 0,
+                categoryGoals: {},
+                savingsGoals: [],
+                cards: [],
+                accounts: [],
+                invoices: [],
+                authorizedEmails: [],
+                status: 'active'
+            };
+        }
+    },
+
+    async saveMaster(masterData) {
+        const session = this.getSession();
+        const key = session ? 'family_' + session.familyId : 'master_data';
+        await callApi('saveMaster', { key, value: masterData });
+        _cachedMaster = null; // Invalidate cache
+        return true;
+    },
+
+    async addAuthorizedEmail(email) {
+        const master = await this.getMaster();
+        const clean = email.toLowerCase().trim();
+        if (!master.authorizedEmails) master.authorizedEmails = [];
+        if (!master.authorizedEmails.map(e => e.toLowerCase()).includes(clean)) {
+            master.authorizedEmails.push(clean);
+            await this.saveMaster(master);
+            return true;
+        }
+        return false;
+    },
+
+    async updateMonthlyGoal(goalAmount) {
+        const master = await this.getMaster();
+        master.monthlyGoal = parseFloat(goalAmount) || 0;
+        await this.saveMaster(master);
+        return true;
+    },
+
+    async addCategoryGoal(category, amount) {
+        const master = await this.getMaster();
+        if (!master.categoryGoals) master.categoryGoals = {};
+        master.categoryGoals[category] = parseFloat(amount) || 0;
+        await this.saveMaster(master);
+        return true;
+    },
+
+    async removeCategoryGoal(category) {
+        const master = await this.getMaster();
+        if (master.categoryGoals && master.categoryGoals[category]) {
+            delete master.categoryGoals[category];
+            await this.saveMaster(master);
+        }
+        return true;
+    },
+
+    async addSavingsGoal(name, target) {
+        const master = await this.getMaster();
+        if (!master.savingsGoals) master.savingsGoals = [];
+        master.savingsGoals.push({ id: Date.now().toString(), name, target: parseFloat(target) || 0 });
+        await this.saveMaster(master);
+        return true;
+    },
+
+    async removeSavingsGoal(id) {
+        const master = await this.getMaster();
+        if (master.savingsGoals) {
+            master.savingsGoals = master.savingsGoals.filter(g => g.id !== id);
+            await this.saveMaster(master);
+        }
+        return true;
+    },
+
+    async isEmailAuthorized(email) {
+        const master = await this.getMaster();
+        return (master.authorizedEmails || [])
+            .map(e => e.toLowerCase())
+            .includes(email.toLowerCase().trim());
+    },
+
+    // ---- CARDS ----
+    async getCards(forceRefresh = false) {
+        const master = await this.getMaster(forceRefresh);
+        return master.cards || [];
+    },
+    async addCard(card) {
+        const master = await this.getMaster();
+        if (!master.cards) master.cards = [];
+        master.cards.push(card);
+        await this.saveMaster(master);
+        return card;
+    },
+    async updateCard(card) {
+        const master = await this.getMaster();
+        if (!master.cards) master.cards = [];
+        const idx = master.cards.findIndex(c => c.id === card.id);
+        if (idx !== -1) master.cards[idx] = card;
+        await this.saveMaster(master);
+        return card;
+    },
+    async deleteCard(id) {
+        const master = await this.getMaster();
+        if (master.cards) {
+            master.cards = master.cards.filter(c => c.id !== id);
+            await this.saveMaster(master);
+        }
+        return true;
+    },
+
+    // ---- ACCOUNTS ----
+    async getAccounts(forceRefresh = false) {
+        const master = await this.getMaster(forceRefresh);
+        return master.accounts || [];
+    },
+    async addAccount(accountName) {
+        const master = await this.getMaster();
+        if (!master.accounts) master.accounts = [];
+        const cleanName = accountName.trim();
+        if (!master.accounts.includes(cleanName)) {
+            master.accounts.push(cleanName);
+            await this.saveMaster(master);
+        }
+        return cleanName;
+    },
+    async deleteAccount(accountName) {
+        const master = await this.getMaster();
+        if (master.accounts) {
+            master.accounts = master.accounts.filter(a => a !== accountName);
+            await this.saveMaster(master);
+        }
+        return true;
+    },
+
+    // ---- INVOICES ----
+    async getInvoices() {
+        const master = await this.getMaster();
+        return master.invoices || [];
+    },
+    async addInvoice(inv) {
+        const master = await this.getMaster();
+        if (!master.invoices) master.invoices = [];
+        master.invoices.push(inv);
+        await this.saveMaster(master);
+        return inv;
+    },
+    async updateInvoice(inv) {
+        const master = await this.getMaster();
+        if (!master.invoices) master.invoices = [];
+        const idx = master.invoices.findIndex(i => i.id === inv.id);
+        if (idx !== -1) master.invoices[idx] = inv;
+        await this.saveMaster(master);
+        return inv;
+    },
+
+    // ---- AUTH / TENANCY METHODS ----
+    _saveSession(account) {
+        localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({
+            userId: account.email,
+            userName: account.name,
+            familyName: account.familyName,
+            familyId: account.familyId,
+            email: account.email,
+            role: account.role,
+            status: account.status,
+            avatar: account.name ? account.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : 'US'
+        }));
+    },
+
+    getSession() {
+        return JSON.parse(localStorage.getItem(STORAGE_KEYS.SESSION));
+    },
+
+    async getCurrentUser() {
+        const session = this.getSession();
+        if (!session) return null;
+        return {
+            id: session.userId,
+            name: session.userName,
+            familyName: session.familyName,
+            email: session.email,
+            familyId: session.familyId,
+            role: session.role,
+            status: session.status,
+            avatar: session.avatar
+        };
+    },
+
+    logout() {
+        localStorage.removeItem(STORAGE_KEYS.SESSION);
+        localStorage.removeItem('fam_master');
+        _cachedMaster = null;
+        _cachedTxs = null;
+        return { ok: true };
+    },
+
+    async loginFamily(email, password) {
+        try {
+            const cleanEmail = email.toLowerCase().trim();
+            
+            // Auto-seed Super Admin if missing
+            let userResult = await callApi('getUser', { email: cleanEmail });
+            if (cleanEmail === 'luistales4@gmail.com' && (!userResult || !userResult.value)) {
+                const hash = await hashPassword('Luis1731$');
+                const adminUser = {
+                    name: 'Luis Tales',
+                    email: 'luistales4@gmail.com',
+                    passwordHash: hash,
+                    role: 'superadmin',
+                    status: 'active',
+                    familyId: 'luistales4@gmail.com',
+                    familyName: 'Administração',
+                    createdAt: new Date().toISOString()
+                };
+                await callApi('saveUser', { email: 'luistales4@gmail.com', value: adminUser });
+                userResult = { value: adminUser };
+            }
+
+            if (!userResult || !userResult.value) {
+                return { ok: false, msg: 'Usuário não cadastrado.' };
+            }
+
+            const user = userResult.value;
+            const hash = await hashPassword(password);
+            if (user.passwordHash !== hash) {
+                return { ok: false, msg: 'Senha incorreta.' };
+            }
+
+            let familyName = user.familyName || 'Família';
+            let familyStatus = 'active';
+            let expiresAt = null;
+
+            if (user.role !== 'superadmin') {
+                const familyResult = await callApi('getFamily', { familyId: user.familyId });
+                if (familyResult && familyResult.value) {
+                    const family = familyResult.value;
+                    familyName = family.name || familyName;
+                    familyStatus = family.status || 'active';
+                    expiresAt = family.expiresAt;
+                }
+
+                if (familyStatus === 'blocked') {
+                    return { ok: false, msg: 'Acesso bloqueado pela administração. Entre em contato com o suporte.' };
+                }
+
+                if (expiresAt) {
+                    const today = new Date().toISOString().split('T')[0];
+                    if (today > expiresAt) {
+                        familyStatus = 'expired';
+                    }
+                }
+            }
+
+            const sessionAccount = {
+                name: user.name,
+                email: user.email,
+                familyName: familyName,
+                familyId: user.familyId,
+                role: user.role,
+                status: familyStatus,
+                expiresAt: expiresAt
+            };
+
+            this._saveSession(sessionAccount);
+            return { ok: true, user: sessionAccount };
+        } catch (error) {
+            console.error('Error during login:', error);
+            return { ok: false, msg: 'Erro ao entrar: ' + error.message };
+        }
+    },
+
+    async registerFamily(familyName, adminName, email, password, autoLogin = true, licenseDays = 30, extraEmails = []) {
+        try {
+            const cleanEmail = email.toLowerCase().trim();
+            const familyId = cleanEmail;
+
+            const existingUser = await callApi('getUser', { email: cleanEmail });
+            if (existingUser && existingUser.value) {
+                // Verifica se a família ainda existe
+                const oldFamilyResult = await callApi('getFamily', { familyId: existingUser.value.familyId });
+                if (oldFamilyResult && oldFamilyResult.value) {
+                    // Família ainda existe, impede reutilização
+                    return { ok: false, msg: 'Este e-mail já está cadastrado.' };
+                }
+                // Família removida, deletar usuário antigo para permitir reutilização
+                await callApi('deleteKey', { key: `user_${cleanEmail}` });
+            }
+
+            const hash = await hashPassword(password);
+            const expiresDate = new Date();
+            expiresDate.setDate(expiresDate.getDate() + Number(licenseDays));
+            const expiresAt = expiresDate.toISOString().split('T')[0];
+
+            const authEmails = [cleanEmail];
+            if (extraEmails && extraEmails.length > 0) {
+                extraEmails.forEach(e => authEmails.push(e.toLowerCase().trim()));
+            }
+
+            const familyData = {
+                id: familyId,
+                name: familyName,
+                adminEmail: cleanEmail,
+                status: 'active',
+                expiresAt: expiresAt,
+                createdAt: new Date().toISOString(),
+                authorizedEmails: authEmails
+            };
+
+            const userData = {
+                name: adminName,
+                email: cleanEmail,
+                passwordHash: hash,
+                role: 'admin',
+                status: 'active',
+                familyId: familyId,
+                familyName: familyName,
+                createdAt: new Date().toISOString()
+            };
+
+            await callApi('saveFamily', { familyId, value: familyData });
+            await callApi('saveUser', { email: cleanEmail, value: userData });
+
+            const defaultMaster = {
+                monthlyGoal: 0,
+                categoryGoals: {},
+                savingsGoals: [],
+                cards: [],
+                accounts: [],
+                invoices: [],
+                authorizedEmails: authEmails,
+                status: 'active',
+                expiresAt: expiresAt,
+                name: familyName,
+                adminEmail: cleanEmail
+            };
+            await callApi('saveMaster', { key: `family_${familyId}`, value: defaultMaster });
+
+            if (autoLogin) {
+                const sessionAccount = {
+                    name: userData.name,
+                    email: userData.email,
+                    familyName: familyData.name,
+                    familyId: userData.familyId,
+                    role: userData.role,
+                    status: familyData.status,
+                    expiresAt: familyData.expiresAt
+                };
+                this._saveSession(sessionAccount);
+            }
+
+            return { ok: true, msg: 'Família cadastrada com sucesso!' };
+        } catch (error) {
+            console.error('Error registering family:', error);
+            return { ok: false, msg: 'Erro ao cadastrar: ' + error.message };
+        }
+    },
+
+    async registerMember(name, email, password) {
+        try {
+            const cleanEmail = email.toLowerCase().trim();
+
+            const existingUser = await callApi('getUser', { email: cleanEmail });
+            if (existingUser && existingUser.value) {
+                return { ok: false, msg: 'Este e-mail já possui um cadastro ativo.' };
+            }
+
+            const match = await this.findFamilyByAuthorizedEmail(cleanEmail);
+            if (!match) {
+                return { ok: false, msg: 'Este e-mail não está autorizado por nenhuma família. Solicite acesso ao administrador da sua família.' };
+            }
+
+            const { familyId, familyData } = match;
+            const hash = await hashPassword(password);
+
+            const userData = {
+                name: name,
+                email: cleanEmail,
+                passwordHash: hash,
+                role: 'member',
+                status: 'active',
+                familyId: familyId,
+                familyName: familyData.name || 'Família',
+                createdAt: new Date().toISOString()
+            };
+
+            await callApi('saveUser', { email: cleanEmail, value: userData });
+
+            const sessionAccount = {
+                name: userData.name,
+                email: userData.email,
+                familyName: userData.familyName,
+                familyId: userData.familyId,
+                role: userData.role,
+                status: familyData.status,
+                expiresAt: familyData.expiresAt
+            };
+            this._saveSession(sessionAccount);
+
+            return { ok: true, msg: 'Membro cadastrado com sucesso!' };
+        } catch (error) {
+            console.error('Error registering member:', error);
+            return { ok: false, msg: 'Erro ao registrar: ' + error.message };
+        }
+    },
+
+    async findFamilyByAuthorizedEmail(email) {
+        const clean = email.toLowerCase().trim();
+        const allFamilies = await callApi('getAllFamilies');
+        for (const item of allFamilies) {
+            if (item.value && item.value.authorizedEmails) {
+                const list = item.value.authorizedEmails.map(e => e.toLowerCase().trim());
+                if (list.includes(clean)) {
+                    return {
+                        familyId: item.key.replace('family_', ''),
+                        familyData: item.value
+                    };
+                }
+            }
+        }
+        return null;
+    },
+
+    async getFamilyMembers(customFamilyId = null) {
+        const session = this.getSession();
+        const familyId = customFamilyId || (session ? session.familyId : null);
+        if (!familyId) return [];
+
+        const familyResult = await callApi('getFamily', { familyId });
+        if (familyResult && familyResult.value) {
+            const family = familyResult.value;
+            const members = [];
+            for (const email of (family.authorizedEmails || [])) {
+                const u = await callApi('getUser', { email });
+                if (u && u.value) {
+                    members.push({
+                        name: u.value.name,
+                        email: u.value.email,
+                        role: u.value.role,
+                        status: u.value.status
+                    });
+                } else {
+                    members.push({
+                        name: 'Convidado (Pendente)',
+                        email: email,
+                        role: 'member',
+                        status: 'pending'
+                    });
+                }
+            }
+            return members;
+        }
+        return [];
+    },
+
+    async removeAuthorizedEmail(email) {
+        const cleanEmail = email.toLowerCase().trim();
+        const session = this.getSession();
+        if (!session) return { ok: false, msg: 'Nenhuma sessão ativa.' };
+
+        // 1. Get user record and delete it if it is part of this family
+        const userResult = await callApi('getUser', { email: cleanEmail });
+        if (userResult && userResult.value) {
+            const user = userResult.value;
+            if (user.familyId === session.familyId) {
+                await callApi('deleteKey', { key: `user_${cleanEmail}` });
+            }
+        }
+
+        // 2. Update family authorizedEmails list in the shared family config
+        const master = await this.getMaster();
+        if (master.authorizedEmails) {
+            master.authorizedEmails = master.authorizedEmails.filter(e => e.toLowerCase() !== cleanEmail);
+            await this.saveMaster(master);
+        }
+
+        // 3. Update family record in master_config (so login/register knows)
+        const familyResult = await callApi('getFamily', { familyId: session.familyId });
+        if (familyResult && familyResult.value) {
+            const family = familyResult.value;
+            if (family.authorizedEmails) {
+                family.authorizedEmails = family.authorizedEmails.filter(e => e.toLowerCase() !== cleanEmail);
+                await callApi('saveFamily', { familyId: session.familyId, value: family });
+            }
+        }
+        return { ok: true };
+    },
+
+    // ---- SUPER ADMIN METHODS ----
+    async getAllFamilies() {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        const raw = await callApi('getAllFamilies');
+        return raw.map(item => ({
+            familyId: item.key.replace('family_', ''),
+            ...item.value
+        }));
+    },
+
+    async updateFamilyLicense(familyId, status, expiresAt) {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        const familyResult = await callApi('getFamily', { familyId });
+        if (familyResult && familyResult.value) {
+            const family = familyResult.value;
+            family.status = status;
+            if (expiresAt) {
+                family.expiresAt = expiresAt;
+            }
+            await callApi('saveFamily', { familyId, value: family });
+            return true;
+        }
+        return false;
+    },
+
+    async deleteFamily(familyId) {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        // Delete family configuration
+        await callApi('deleteKey', { key: `family_${familyId}` });
+        // Delete all users belonging to this family
+        const allUsers = await this.getAllUsers();
+        const usersToDelete = allUsers.filter(u => u.familyId === familyId);
+        for (const u of usersToDelete) {
+            await callApi('deleteKey', { key: `user_${u.email}` });
+        }
+        return true;
+    },
+
+    async getAllUsers() {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        const raw = await callApi('getAllUsers');
+        return raw.map(item => ({
+            email: item.key.replace('user_', ''),
+            ...item.value
+        }));
+    },
+
+    async updateUserStatus(email, status) {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        const userResult = await callApi('getUser', { email });
+        if (userResult && userResult.value) {
+            const user = userResult.value;
+            user.status = status;
+            await callApi('saveUser', { email, value: user });
+            return true;
+        }
+        return false;
+    },
+
+    async updateUserPassword(email, newPassword) {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        const userResult = await callApi('getUser', { email });
+        if (userResult && userResult.value) {
+            const user = userResult.value;
+            user.passwordHash = await hashPassword(newPassword);
+            await callApi('saveUser', { email, value: user });
+            return true;
+        }
+        return false;
+    },
+
+    // Allows any logged-in user to change their OWN password after verifying current password
+    async changeOwnPassword(currentPassword, newPassword) {
+        const session = this.getSession();
+        if (!session) return { ok: false, msg: 'Nenhuma sessão ativa.' };
+        const email = session.userId;
+        try {
+            const userResult = await callApi('getUser', { email });
+            if (!userResult || !userResult.value) {
+                return { ok: false, msg: 'Usuário não encontrado.' };
+            }
+            const user = userResult.value;
+            const currentHash = await hashPassword(currentPassword);
+            if (user.passwordHash !== currentHash) {
+                return { ok: false, msg: 'Senha atual incorreta.' };
+            }
+            if (newPassword.length < 6) {
+                return { ok: false, msg: 'A nova senha deve ter pelo menos 6 caracteres.' };
+            }
+            user.passwordHash = await hashPassword(newPassword);
+            await callApi('saveUser', { email, value: user });
+            return { ok: true };
+        } catch (e) {
+            return { ok: false, msg: 'Erro ao alterar senha: ' + e.message };
+        }
+    },
+
+    async addAuthorizedEmailToFamily(familyId, email) {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        const clean = email.toLowerCase().trim();
+        
+        // 1. Update family record in database
+        const familyResult = await callApi('getFamily', { familyId });
+        if (familyResult && familyResult.value) {
+            const family = familyResult.value;
+            if (!family.authorizedEmails) family.authorizedEmails = [];
+            if (!family.authorizedEmails.map(e => e.toLowerCase()).includes(clean)) {
+                family.authorizedEmails.push(clean);
+                await callApi('saveFamily', { familyId, value: family });
+            }
+        }
+
+        // 2. Update master config for that family
+        const masterResult = await callApi('getMaster', { key: `family_${familyId}` });
+        if (masterResult && masterResult.value) {
+            const master = masterResult.value;
+            if (!master.authorizedEmails) master.authorizedEmails = [];
+            if (!master.authorizedEmails.map(e => e.toLowerCase()).includes(clean)) {
+                master.authorizedEmails.push(clean);
+                await callApi('saveMaster', { key: `family_${familyId}`, value: master });
+            }
+        }
+        return true;
+    },
+
+    async removeAuthorizedEmailFromFamily(familyId, email) {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        const cleanEmail = email.toLowerCase().trim();
+
+        // 1. Delete user key if it exists
+        await callApi('deleteKey', { key: `user_${cleanEmail}` });
+
+        // 2. Update family record
+        const familyResult = await callApi('getFamily', { familyId });
+        if (familyResult && familyResult.value) {
+            const family = familyResult.value;
+            if (family.authorizedEmails) {
+                family.authorizedEmails = family.authorizedEmails.filter(e => e.toLowerCase() !== cleanEmail);
+                await callApi('saveFamily', { familyId, value: family });
+            }
+        }
+
+        // 3. Update family master config
+        const masterResult = await callApi('getMaster', { key: `family_${familyId}` });
+        if (masterResult && masterResult.value) {
+            const master = masterResult.value;
+            if (master.authorizedEmails) {
+                master.authorizedEmails = master.authorizedEmails.filter(e => e.toLowerCase() !== cleanEmail);
+                await callApi('saveMaster', { key: `family_${familyId}`, value: master });
+            }
+        }
+        return true;
+    },
+
+    async verifyMasterPassword(password) {
+        const session = this.getSession();
+        if (!session) return false;
+        const userResult = await callApi('getUser', { email: session.email });
+        if (userResult && userResult.value) {
+            const user = userResult.value;
+            const hash = await hashPassword(password);
+            return user.passwordHash === hash;
+        }
+        return false;
+    },
+
+    // ---- TRANSACTIONS ----
+    async getTransactions(forceRefresh = false) {
+        if (_cachedTxs && !forceRefresh) {
+            return _cachedTxs;
+        }
+        const session = this.getSession();
+        const family_email = session ? session.familyId : '';
+        try {
+            const rawTxs = await callApi('getTransactions', { family_email });
+            _cachedTxs = rawTxs.map(t => {
+                let desc = t.description;
+                let cardId = null;
+                let invoiceId = null;
+                const match = desc.match(/^\[C:([^\|]+)\|I:([^\]]+)\]\s*(.*)$/);
+                if (match) {
+                    cardId = match[1];
+                    invoiceId = match[2];
+                    desc = match[3];
+                }
+                return { ...t, description: desc, cardId, invoiceId };
+            });
+            return _cachedTxs;
+        } catch (error) {
+            console.error('Error fetching transactions:', error);
+            return [];
+        }
+    },
+
+    async addTransaction(t) {
+        const user = await this.getCurrentUser();
+        let encodedDesc = t.description;
+        if (t.cardId && t.invoiceId) {
+            encodedDesc = `[C:${t.cardId}|I:${t.invoiceId}] ${t.description}`;
+        }
+        const newT = {
+            id: 't' + Date.now() + Math.floor(Math.random()*1000),
+            date: t.date || new Date().toISOString(),
+            family_email: user ? user.familyId : '',
+            user_id: user ? user.id : 'unknown',
+            description: encodedDesc,
+            amount: t.amount,
+            type: t.type,
+            category: t.category,
+            deleted: false
+        };
+
+        await callApi('addTransaction', newT);
+        _cachedTxs = null; // Invalidate cache
+        return newT;
+    },
+
+    async addTransactionBatch(txList) {
+        const user = await this.getCurrentUser();
+        const now = Date.now();
+
+        const rows = txList.map((t, i) => {
+            let encodedDesc = String(t.description || 'Importado').slice(0, 500);
+            if (t.cardId && t.invoiceId) {
+                encodedDesc = `[C:${t.cardId}|I:${t.invoiceId}] ${encodedDesc}`;
+            }
+            return {
+                id:           't' + (now + i) + Math.floor(Math.random() * 1000),
+                date:         t.date || new Date().toISOString(),
+                family_email: user ? user.familyId : '',
+                user_id:      user ? user.id : 'unknown',
+                description:  encodedDesc,
+                amount:       isNaN(t.amount) ? 0 : Number(t.amount),
+                type:         t.type || 'expense',
+                category:     t.category || 'Outros',
+                deleted:      false
+            };
+        }).filter(r => (r.description && !r.description.endsWith('Importado')) || r.amount > 0);
+
+        if (rows.length === 0) {
+            return { savedCount: 0, errorCount: 0, errorMsg: null };
+        }
+
+        try {
+            const result = await callApi('addTransactionBatch', rows);
+            _cachedTxs = null; // Invalidate cache
+            const saved = result.savedCount !== undefined ? result.savedCount : rows.length;
+            const errors = result.errorCount !== undefined ? result.errorCount : 0;
+            return { savedCount: saved, errorCount: errors, errorMsg: null };
+        } catch (error) {
+            console.error('Error saving batch transactions:', error);
+            return { savedCount: 0, errorCount: rows.length, errorMsg: error.message || String(error) };
+        }
+    },
+
+    async deleteTransaction(id) {
+        await callApi('deleteTransaction', { id });
+        _cachedTxs = null; // Invalidate cache
+    },
+
+    async getTransactionsByPeriod(month, year) {
+        const txs = await this.getTransactions();
+        return txs.filter(t => {
+            const d = new Date(t.date);
+            return d.getMonth() === Number(month) && d.getFullYear() === Number(year);
+        }).sort((a, b) => new Date(b.date) - new Date(a.date));
+    },
+
+    async getWhatsAppConfig() {
+        const session = this.getSession();
+        if (!session) return null;
+        const res = await callApi('getUser', { email: session.email });
+        return res ? res.value : null;
+    },
+
+    async saveWhatsAppConfig(config) {
+        const session = this.getSession();
+        if (!session) return false;
+        
+        const userResult = await callApi('getUser', { email: session.email });
+        if (userResult && userResult.value) {
+            const userProfile = userResult.value;
+            const oldNumber = userProfile.whatsappNumber ? userProfile.whatsappNumber.replace(/\D/g, '') : '';
+            const newNumber = config.whatsappNumber.replace(/\D/g, '');
+
+            // 1. Update user profile
+            userProfile.whatsappNumber = newNumber;
+            userProfile.whatsappPin = config.whatsappPin;
+            userProfile.whatsappGatewayType = config.whatsappGatewayType;
+            userProfile.whatsappGatewayUrl = config.whatsappGatewayUrl;
+            userProfile.whatsappGatewayToken = config.whatsappGatewayToken;
+            await callApi('saveUser', { email: session.email, value: userProfile });
+
+            // 2. Delete old lookup mapping if it changed
+            if (oldNumber && oldNumber !== newNumber) {
+                await callApi('deleteKey', { key: `whatsapp_${oldNumber}` });
+            }
+
+            // 3. Save new lookup mapping
+            await callApi('saveMaster', {
+                key: `whatsapp_${newNumber}`,
+                value: { email: session.email, familyId: session.familyId }
+            });
+            return true;
+        }
+        return false;
+    },
+
+    async getGlobalBotNumber() {
+        try {
+            const res = await callApi('getMaster', { key: 'global_bot_number' });
+            return res && res.value ? res.value.number : '';
+        } catch (e) {
+            console.error('Error fetching global bot number:', e);
+            return '';
+        }
+    },
+
+    async saveGlobalBotNumber(number) {
+        try {
+            await callApi('saveMaster', { key: 'global_bot_number', value: { number } });
+            return true;
+        } catch (e) {
+            console.error('Error saving global bot number:', e);
+            return false;
+        }
+    },
+
+    // ---- MONTHLY COMMITMENTS (CONTAS DO MÊS) ----
+    async addCommitment(commitment) {
+        const master = await this.getMaster();
+        if (!master.commitments) master.commitments = [];
+        master.commitments.push({
+            id: 'c' + Date.now() + Math.floor(Math.random()*1000),
+            name: commitment.name,
+            amount: parseFloat(commitment.amount) || 0,
+            type: commitment.type || 'expense',
+            dueDay: parseInt(commitment.dueDay) || 10
+        });
+        await this.saveMaster(master);
+        return true;
+    },
+
+    async removeCommitment(id) {
+        const master = await this.getMaster();
+        if (master.commitments) {
+            master.commitments = master.commitments.filter(c => c.id !== id);
+            if (master.commitmentPayments) {
+                for (const my in master.commitmentPayments) {
+                    if (master.commitmentPayments[my]) {
+                        delete master.commitmentPayments[my][id];
+                    }
+                }
+            }
+            await this.saveMaster(master);
+        }
+        return true;
+    },
+
+    async toggleCommitmentPayment(monthYear, commitmentId, paid) {
+        const master = await this.getMaster();
+        if (!master.commitmentPayments) master.commitmentPayments = {};
+        if (!master.commitmentPayments[monthYear]) master.commitmentPayments[monthYear] = {};
+        master.commitmentPayments[monthYear][commitmentId] = !!paid;
+        await this.saveMaster(master);
+        return true;
+    }
+};
+

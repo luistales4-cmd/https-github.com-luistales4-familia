@@ -1,0 +1,8 @@
+node_modules
+electron-app
+.env
+test2.js
+test3.js
+test_mp.js
+migrate_data.js
+check_columns.mjs
