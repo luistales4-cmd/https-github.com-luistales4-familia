@@ -1,0 +1,6 @@
+Change summary:
+- Added local license expiration input in modal-master (`index.html`) for administrators to set a local/test expiration date.
+- Added logic in `src/app.js` to store a local override in `localStorage` (`local_license_expires`) and prefer it when checking expiration.
+- Updated warning/modal text remains shown when expiration is within 5 days (no change to timing logic).
+
+Note: `updateFamilyLicense` remains restricted to superadmin; the local override is for testing or static deployments only.

@@ -132,7 +132,7 @@
             <div id="license-warning-banner" class="license-warning-banner hidden">
                 <div class="banner-content">
                     <i data-lucide="alert-triangle" class="banner-icon"></i>
-                    <span>Atenção: Sua licença expira em <strong id="license-warning-date">--/--/----</strong> (restam <strong id="license-warning-days">0</strong> dias). <a href="https://wa.me/5511999999999?text=Olá,%20gostaria%20de%20renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família." target="_blank" style="color: #60a5fa; text-decoration: underline; font-weight: bold;">Renovar agora</a></span>
+                    <span>Atenção: Sua licença expira em <strong id="license-warning-date">--/--/----</strong> (faltam <strong id="license-warning-days">0</strong> dias). Recomendamos contatar 5 dias antes. <a href="https://wa.me/5511999999999?text=Olá,%20gostaria%20de%20renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família." target="_blank" style="color: #60a5fa; text-decoration: underline; font-weight: bold;">Renovar agora</a></span>
                 </div>
             </div>
 
@@ -749,6 +749,13 @@
                     <div class="form-inline" style="margin-bottom: 1.5rem;">
                         <input type="number" id="master-monthly-goal" placeholder="Valor da Meta (R$)" step="0.01">
                         <button class="icon-btn-add" id="btn-save-goal"><i data-lucide="save"></i></button>
+                    </div>
+
+                    <h4>Gerenciar Licença (Local / Teste)</h4>
+                    <div class="form-inline" style="margin-bottom: 1rem; gap: 0.5rem; align-items: center;">
+                        <input type="date" id="master-license-expires" style="padding: 0.4rem; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); color: #fff;">
+                        <button class="icon-btn-add" id="btn-save-local-license" title="Salvar data local"><i data-lucide="save"></i></button>
+                        <small style="color: var(--text-secondary); font-size: 0.8rem;">(Override local: usado apenas neste navegador)</small>
                     </div>
 
                     <h4>Liberar E-mail para Acesso</h4>

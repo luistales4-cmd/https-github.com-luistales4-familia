@@ -59,7 +59,17 @@ async function updateAppFlow() {
     if (user && user.role !== 'superadmin') {
         try {
             // Force a fresh fetch of the master configuration to check status/expiresAt
-            const master = await db.getMaster(true);
+            let master = await db.getMaster(true);
+            // Allow a local override for the expiration date (useful for testing or static deployments)
+            try {
+                const localOverride = localStorage.getItem('local_license_expires');
+                if (localOverride) {
+                    master = { ...master, expiresAt: localOverride };
+                }
+            } catch (e) {
+                // ignore localStorage errors
+            }
+
             const todayStr = new Date().toISOString().split('T')[0];
             let currentStatus = master.status || 'active';
             
@@ -222,7 +232,7 @@ function showLicenseWarningModal(diffDays, expiresAt) {
             <p style="color: ${urgentColor}; font-weight: 700; font-size: 1rem; margin-bottom: 1rem;">${daysText} para o vencimento!</p>
             <p style="color: #94a3b8; font-size: 0.9rem; line-height: 1.5; margin-bottom: 1.5rem;">
                 Sua licença expira em <strong style="color: #fff;">${formatDateBR(expiresAt)}</strong>.
-                Renove agora para continuar usando o sistema sem interrupções.
+                Recomendamos entrar em contato com antecedência (pelo menos 5 dias) para renovar e evitar interrupções.
             </p>
             <a href="https://wa.me/5511999999999?text=Olá,%20gostaria%20de%20renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família." target="_blank" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #25d366; color: #fff; border-radius: 14px; font-weight: 700; height: 48px; border: none; cursor: pointer; text-decoration: none; font-size: 0.95rem; margin-bottom: 0.75rem; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
                 <i data-lucide="message-square" style="width: 18px; height: 18px;"></i> Renovar pelo WhatsApp
@@ -1315,8 +1325,28 @@ function setupMasterPanel() {
         
         const user = await db.getCurrentUser();
         if (user && user.role !== 'superadmin') {
+            // Prefer local override if present (useful for testing / static deployments)
+            try {
+                const localOverride = localStorage.getItem('local_license_expires');
+                if (localOverride) {
+                    // Apply local override to master object returned by db.getMaster()
+                    // We'll create a shallow master-like object below after fetching master
+                }
+            } catch (e) {
+                // ignore localStorage errors
+            }
             const master = await db.getMaster();
             document.getElementById('master-monthly-goal').value = master.monthlyGoal || '';
+            // Populate local license date input if present
+            const licenseInput = document.getElementById('master-license-expires');
+            if (licenseInput) {
+                try {
+                    const localOverride = localStorage.getItem('local_license_expires');
+                    licenseInput.value = localOverride || master.expiresAt || '';
+                } catch (e) {
+                    licenseInput.value = master.expiresAt || '';
+                }
+            }
         }
     };
 
@@ -1368,6 +1398,23 @@ function setupMasterPanel() {
             btn.innerHTML = '<i data-lucide="x"></i>';
             setTimeout(() => { btn.innerHTML = oldHtml; lucide.createIcons(); }, 2000);
         }
+
+    // Local license save button (override for this browser)
+    const btnSaveLocal = document.getElementById('btn-save-local-license');
+    if (btnSaveLocal) {
+        btnSaveLocal.onclick = () => {
+            const inp = document.getElementById('master-license-expires');
+            if (!inp) return alert('Campo de data não encontrado');
+            const d = inp.value;
+            if (!d) return alert('Selecione uma data de expiração');
+            try {
+                localStorage.setItem('local_license_expires', d);
+                alert('Data de expiração salva localmente: ' + formatDateBR(d));
+            } catch (e) {
+                alert('Erro ao salvar localmente: ' + e.message);
+            }
+        };
+    }
         lucide.createIcons();
     };
 
