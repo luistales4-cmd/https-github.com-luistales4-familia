@@ -1406,6 +1406,44 @@ function setupMasterPanel() {
         };
     }
 
+    const btnExtend30Days = document.getElementById('btn-extend-30days');
+    if (btnExtend30Days) {
+        btnExtend30Days.onclick = async () => {
+            const inp = document.getElementById('master-license-expires');
+            if (!inp) return alert('Campo de data não encontrado');
+            const today = new Date();
+            let baseDate = today;
+            if (inp.value) {
+                const parts = inp.value.split('-');
+                if (parts.length === 3) {
+                    baseDate = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+                }
+            }
+            baseDate.setDate(baseDate.getDate() + 30);
+            const newExpires = baseDate.toISOString().split('T')[0];
+            inp.value = newExpires;
+
+            const oldHtml = btnExtend30Days.innerHTML;
+            btnExtend30Days.innerHTML = '<i data-lucide="loader" class="spin"></i>';
+
+            try {
+                const success = await db.updateCurrentFamilyLicense(newExpires);
+                if (success) {
+                    localStorage.removeItem('local_license_expires');
+                    alert('Licença renovada por +30 dias até ' + formatDateBR(newExpires));
+                    await updateAppFlow();
+                } else {
+                    alert('Não foi possível renovar a licença. Tente novamente.');
+                }
+            } catch (error) {
+                alert('Erro ao renovar a licença: ' + error.message);
+            } finally {
+                btnExtend30Days.innerHTML = oldHtml;
+                lucide.createIcons();
+            }
+        };
+    }
+
     if (btnClearLocal) {
         btnClearLocal.onclick = () => {
             localStorage.removeItem('local_license_expires');

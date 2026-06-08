@@ -752,13 +752,14 @@
                     </div>
 
                     <h4>Gerenciar Licença</h4>
-                    <p class="subtext" style="margin-bottom: 0.75rem; color: var(--text-secondary); font-size: 0.85rem;">Atualize a data de expiração da licença desta família. Use o botão ao lado para enviar a mudança ao servidor.</p>
+                    <p class="subtext" style="margin-bottom: 0.75rem; color: var(--text-secondary); font-size: 0.85rem;">Atualize a data de expiração ou use o botão rápido para renovar automaticamente +30 dias.</p>
                     <div class="form-inline" style="margin-bottom: 1rem; gap: 0.5rem; align-items: center;">
                         <input type="date" id="master-license-expires" style="padding: 0.4rem; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); color: #fff;">
                         <button class="icon-btn-add" id="btn-update-license" title="Atualizar licença"><i data-lucide="check-circle"></i></button>
+                        <button class="icon-btn-add" id="btn-extend-30days" title="Renovar +30 dias"><i data-lucide="calendar-plus"></i></button>
                         <button class="icon-btn-add" id="btn-clear-local-license" title="Remover override local"><i data-lucide="trash-2"></i></button>
                     </div>
-                    <small style="color: var(--text-secondary); font-size: 0.8rem;">Clique em Atualizar para salvar a nova expiração no servidor. O botão Limpar remove qualquer teste local legado.</small>
+                    <small style="color: var(--text-secondary); font-size: 0.8rem;">Clique em Atualizar para salvar a data escolhida. Use Renovar +30 dias para estender automaticamente.</small>
 
                     <h4>Liberar E-mail para Acesso</h4>
                     <div class="form-inline">
