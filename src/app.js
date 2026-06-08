@@ -84,8 +84,27 @@ async function updateAppFlow() {
             isExpiredOrBlocked = (currentStatus === 'expired' || currentStatus === 'blocked');
         } catch (e) {
             console.error('Erro ao sincronizar status da licença com o servidor:', e);
-            // Fallback to locally stored session state if offline
-            isExpiredOrBlocked = (user.status === 'expired' || user.status === 'blocked');
+            // Fallback: try to load a local license file (useful for offline / static deployments)
+            try {
+                const res = await fetch('/license.json', { cache: 'no-store' });
+                if (res && res.ok) {
+                    const lic = await res.json();
+                    const todayStr = new Date().toISOString().split('T')[0];
+                    let localStatus = lic.status || 'active';
+                    if (lic.expiresAt && todayStr > lic.expiresAt) localStatus = 'expired';
+                    // sync to session user fields
+                    user.status = localStatus;
+                    user.expiresAt = lic.expiresAt || user.expiresAt;
+                    user.familyId = lic.adminEmail || user.familyId;
+                    isExpiredOrBlocked = (localStatus === 'expired' || localStatus === 'blocked');
+                } else {
+                    // final fallback to session state
+                    isExpiredOrBlocked = (user.status === 'expired' || user.status === 'blocked');
+                }
+            } catch (fallbackErr) {
+                console.warn('Fallback local license check falhou:', fallbackErr);
+                isExpiredOrBlocked = (user.status === 'expired' || user.status === 'blocked');
+            }
         }
     }
 

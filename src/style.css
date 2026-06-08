@@ -37,6 +37,18 @@ body {
     overflow: hidden;
 }
 
+/* iOS / Safari: prevent text auto-sizing and respect safe area */
+html, body {
+    -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    padding-top: env(safe-area-inset-top);
+}
+
+/* Remove native iOS control styling that can distort layout */
+input, textarea, select, button {
+    -webkit-appearance: none;
+}
+
 .hidden { display: none !important; }
 
 .app-container {
