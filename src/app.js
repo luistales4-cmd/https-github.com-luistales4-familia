@@ -59,16 +59,7 @@ async function updateAppFlow() {
     if (user && user.role !== 'superadmin') {
         try {
             // Force a fresh fetch of the master configuration to check status/expiresAt
-            let master = await db.getMaster(true);
-            // Allow a local override for the expiration date (useful for testing or static deployments)
-            try {
-                const localOverride = localStorage.getItem('local_license_expires');
-                if (localOverride) {
-                    master = { ...master, expiresAt: localOverride };
-                }
-            } catch (e) {
-                // ignore localStorage errors
-            }
+            const master = await db.getMaster(true);
 
             const todayStr = new Date().toISOString().split('T')[0];
             let currentStatus = master.status || 'active';
@@ -1325,27 +1316,11 @@ function setupMasterPanel() {
         
         const user = await db.getCurrentUser();
         if (user && user.role !== 'superadmin') {
-            // Prefer local override if present (useful for testing / static deployments)
-            try {
-                const localOverride = localStorage.getItem('local_license_expires');
-                if (localOverride) {
-                    // Apply local override to master object returned by db.getMaster()
-                    // We'll create a shallow master-like object below after fetching master
-                }
-            } catch (e) {
-                // ignore localStorage errors
-            }
             const master = await db.getMaster();
             document.getElementById('master-monthly-goal').value = master.monthlyGoal || '';
-            // Populate local license date input if present
             const licenseInput = document.getElementById('master-license-expires');
             if (licenseInput) {
-                try {
-                    const localOverride = localStorage.getItem('local_license_expires');
-                    licenseInput.value = localOverride || master.expiresAt || '';
-                } catch (e) {
-                    licenseInput.value = master.expiresAt || '';
-                }
+                licenseInput.value = master.expiresAt || '';
             }
         }
     };
@@ -1398,25 +1373,52 @@ function setupMasterPanel() {
             btn.innerHTML = '<i data-lucide="x"></i>';
             setTimeout(() => { btn.innerHTML = oldHtml; lucide.createIcons(); }, 2000);
         }
+    };
 
-    // Local license save button (override for this browser)
-    const btnSaveLocal = document.getElementById('btn-save-local-license');
-    if (btnSaveLocal) {
-        btnSaveLocal.onclick = () => {
+    const btnUpdateLicense = document.getElementById('btn-update-license');
+    const btnClearLocal = document.getElementById('btn-clear-local-license');
+
+    if (btnUpdateLicense) {
+        btnUpdateLicense.onclick = async () => {
             const inp = document.getElementById('master-license-expires');
             if (!inp) return alert('Campo de data não encontrado');
             const d = inp.value;
             if (!d) return alert('Selecione uma data de expiração');
+
+            const oldHtml = btnUpdateLicense.innerHTML;
+            btnUpdateLicense.innerHTML = '<i data-lucide="loader" class="spin"></i>';
+
             try {
-                localStorage.setItem('local_license_expires', d);
-                alert('Data de expiração salva localmente: ' + formatDateBR(d));
-            } catch (e) {
-                alert('Erro ao salvar localmente: ' + e.message);
+                const success = await db.updateCurrentFamilyLicense(d);
+                if (success) {
+                    localStorage.removeItem('local_license_expires');
+                    alert('Licença atualizada com sucesso para ' + formatDateBR(d));
+                    await updateAppFlow();
+                } else {
+                    alert('Não foi possível atualizar a licença. Tente novamente.');
+                }
+            } catch (error) {
+                alert('Erro ao atualizar a licença: ' + error.message);
+            } finally {
+                btnUpdateLicense.innerHTML = oldHtml;
+                lucide.createIcons();
             }
         };
     }
-        lucide.createIcons();
-    };
+
+    if (btnClearLocal) {
+        btnClearLocal.onclick = () => {
+            localStorage.removeItem('local_license_expires');
+            const licenseInput = document.getElementById('master-license-expires');
+            if (licenseInput) {
+                licenseInput.value = '';
+            }
+            alert('Override local removido. A licença agora segue a data do servidor.');
+        };
+    }
+
+    lucide.createIcons();
+
 
     async function renderAuthorizedList() {
         const master = await db.getMaster();

@@ -740,6 +740,20 @@ export const db = {
         return false;
     },
 
+    async updateCurrentFamilyLicense(expiresAt) {
+        const session = this.getSession();
+        if (!session || !session.familyId) throw new Error('Não autorizado');
+        const familyResult = await callApi('getFamily', { familyId: session.familyId });
+        if (familyResult && familyResult.value) {
+            const family = familyResult.value;
+            family.status = 'active';
+            family.expiresAt = expiresAt;
+            await callApi('saveFamily', { familyId: session.familyId, value: family });
+            return true;
+        }
+        return false;
+    },
+
     async deleteFamily(familyId) {
         const session = this.getSession();
         if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
