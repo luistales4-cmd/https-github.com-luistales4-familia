@@ -161,6 +161,7 @@ async function updateAppFlow() {
             initializeApp();
 
             // Check if license is expiring soon (<= 5 days) — show popup modal every login
+            let diffDays = null;
             if (user.role !== 'superadmin' && user.expiresAt) {
                 try {
                     const today = new Date();
@@ -168,7 +169,7 @@ async function updateAppFlow() {
                     const expParts = user.expiresAt.split('-');
                     const expDate = new Date(Number(expParts[0]), Number(expParts[1]) - 1, Number(expParts[2]), 0, 0, 0);
                     const diffTime = expDate - today;
-                    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                    diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
                     
                     const banner = document.getElementById('license-warning-banner');
                     if (banner) {
@@ -191,6 +192,7 @@ async function updateAppFlow() {
                 const banner = document.getElementById('license-warning-banner');
                 if (banner) banner.classList.add('hidden');
             }
+            updateLicenseDashboardCard(user, diffDays);
         }
     }
 
@@ -238,6 +240,61 @@ function showLicenseWarningModal(diffDays, expiresAt) {
 
     document.getElementById('btn-close-license-warning').onclick = () => overlay.remove();
     overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+}
+
+function updateLicenseDashboardCard(user, diffDays) {
+    const dateEl = document.getElementById('license-summary-date');
+    const statusEl = document.getElementById('license-summary-status');
+    const textEl = document.getElementById('license-summary-text');
+    const btnOpenMaster = document.getElementById('btn-open-license-master');
+    const btnExtendCloud = document.getElementById('btn-license-extend-cloud');
+
+    if (dateEl) {
+        dateEl.textContent = user && user.expiresAt ? formatDateBR(user.expiresAt) : 'Pendente';
+    }
+    if (statusEl) {
+        if (!user || !user.expiresAt) {
+            statusEl.textContent = 'Pendente';
+        } else if (diffDays === null) {
+            statusEl.textContent = 'Ativa';
+        } else if (diffDays < 0) {
+            statusEl.textContent = 'Expirada';
+        } else if (diffDays <= 5) {
+            statusEl.textContent = `Vence em ${diffDays} dia${diffDays !== 1 ? 's' : ''}`;
+        } else {
+            statusEl.textContent = 'Ativa';
+        }
+    }
+    if (textEl) {
+        if (!user || !user.expiresAt) {
+            textEl.textContent = 'Defina a data de expiração para ativar a licença na nuvem.';
+        } else if (diffDays !== null && diffDays < 0) {
+            textEl.textContent = 'Licença expirada. Renove agora para restaurar o acesso.';
+        } else if (diffDays !== null && diffDays <= 5) {
+            textEl.textContent = 'Vencimento próximo. Renove agora para evitar bloqueio.';
+        } else {
+            textEl.textContent = 'Licença ativa e sincronizada automaticamente com a nuvem.';
+        }
+    }
+    if (btnOpenMaster) {
+        btnOpenMaster.onclick = () => {
+            const modal = document.getElementById('modal-master');
+            const loginStage = document.getElementById('master-login');
+            const panelStage = document.getElementById('master-panel');
+            const superadminStage = document.getElementById('superadmin-panel');
+            if (modal) modal.classList.add('active');
+            if (loginStage) loginStage.classList.remove('hidden');
+            if (panelStage) panelStage.classList.add('hidden');
+            if (superadminStage) superadminStage.classList.add('hidden');
+        };
+    }
+    if (btnExtendCloud) {
+        btnExtendCloud.onclick = () => {
+            const internalBtn = document.getElementById('btn-extend-30days');
+            if (internalBtn) internalBtn.click();
+            else alert('Abra o painel master para renovar a licença.');
+        };
+    }
 }
 
 // ============ AUTH ============

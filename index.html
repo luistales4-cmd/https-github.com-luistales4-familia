@@ -129,6 +129,24 @@
                 <input type="file" id="file-import-input" accept=".csv,.ofc,.ofx" style="display:none">
             </header>
 
+            <div class="glass-card license-dashboard-card">
+                <div class="license-dashboard-top">
+                    <div>
+                        <span class="label">Licença na Nuvem</span>
+                        <h3 id="license-summary-status">Carregando...</h3>
+                    </div>
+                    <span class="license-cloud-chip"><i data-lucide="cloud-check"></i> Sincronizado</span>
+                </div>
+                <div class="license-dashboard-body">
+                    <p>Expira em <strong id="license-summary-date">--/--/----</strong></p>
+                    <p id="license-summary-text">A licença será atualizada automaticamente na nuvem.</p>
+                </div>
+                <div class="license-dashboard-actions">
+                    <button class="submit-btn small" id="btn-open-license-master">Abrir painel de licença</button>
+                    <button class="text-btn" id="btn-license-extend-cloud">Renovar +30 dias</button>
+                </div>
+            </div>
+
             <div id="license-warning-banner" class="license-warning-banner hidden">
                 <div class="banner-content">
                     <i data-lucide="alert-triangle" class="banner-icon"></i>
@@ -752,14 +770,25 @@
                     </div>
 
                     <h4>Gerenciar Licença</h4>
-                    <p class="subtext" style="margin-bottom: 0.75rem; color: var(--text-secondary); font-size: 0.85rem;">Atualize a data de expiração ou use o botão rápido para renovar automaticamente +30 dias.</p>
-                    <div class="form-inline" style="margin-bottom: 1rem; gap: 0.5rem; align-items: center;">
-                        <input type="date" id="master-license-expires" style="padding: 0.4rem; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); color: #fff;">
-                        <button class="icon-btn-add" id="btn-update-license" title="Atualizar licença"><i data-lucide="check-circle"></i></button>
-                        <button class="icon-btn-add" id="btn-extend-30days" title="Renovar +30 dias"><i data-lucide="calendar-plus"></i></button>
-                        <button class="icon-btn-add" id="btn-clear-local-license" title="Remover override local"><i data-lucide="trash-2"></i></button>
+                    <div class="license-manager-card">
+                        <div class="license-manager-top">
+                            <div>
+                                <p class="license-manager-label">Atualização de licença</p>
+                                <h4 style="margin: 0;">Salvar data diretamente na nuvem</h4>
+                            </div>
+                            <span class="license-cloud-badge"><i data-lucide="cloud-check"></i> Nuvem</span>
+                        </div>
+                        <div class="form-inline license-manager-row" style="margin-bottom: 1rem; gap: 0.5rem; align-items: center;">
+                            <input type="date" id="master-license-expires" style="padding: 0.8rem 0.9rem; border-radius: 14px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1); color: #fff; min-width: 180px;">
+                            <button class="icon-btn-add" id="btn-update-license" title="Salvar data no servidor"><i data-lucide="check-circle"></i></button>
+                            <button class="icon-btn-add" id="btn-extend-30days" title="Renovar +30 dias"><i data-lucide="calendar-plus"></i></button>
+                        </div>
+                        <div class="license-manager-actions">
+                            <button class="chip-btn" id="btn-license-sync-note" type="button">Salvo na nuvem</button>
+                            <button class="chip-btn secondary" id="btn-open-license-master" type="button">Abrir painel</button>
+                        </div>
+                        <small class="license-manager-note">Defina a data que deseja e clique em atualizar. A licença será aplicada na nuvem para todos da família.</small>
                     </div>
-                    <small style="color: var(--text-secondary); font-size: 0.8rem;">Clique em Atualizar para salvar a data escolhida. Use Renovar +30 dias para estender automaticamente.</small>
 
                     <h4>Liberar E-mail para Acesso</h4>
                     <div class="form-inline">

@@ -1321,6 +1321,130 @@ input, textarea, select, button {
     flex-shrink: 0;
 }
 
+.license-dashboard-card {
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.18);
+    border-radius: 24px;
+    padding: 1rem 1.25rem;
+    margin: 0.75rem 1rem 0 1rem;
+    box-shadow: 0 24px 54px rgba(15, 23, 42, 0.25);
+}
+.license-dashboard-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 0.85rem;
+}
+.license-dashboard-top .label {
+    display: block;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.25rem;
+}
+.license-dashboard-top h3 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: #fff;
+}
+.license-cloud-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: rgba(56, 189, 248, 0.12);
+    color: #38bdf8;
+    padding: 0.45rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+.license-dashboard-body {
+    color: var(--text-secondary);
+    font-size: 0.92rem;
+    line-height: 1.5;
+    margin-bottom: 0.9rem;
+}
+.license-dashboard-body strong {
+    color: #fff;
+    font-weight: 700;
+}
+.license-dashboard-actions {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+.license-dashboard-actions .submit-btn.small {
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+    min-width: 170px;
+}
+.license-dashboard-actions .text-btn {
+    padding: 0.75rem 0.95rem;
+    font-size: 0.85rem;
+    min-width: 130px;
+}
+.license-manager-card {
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.18);
+    border-radius: 22px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 20px 42px rgba(15, 23, 42, 0.2);
+}
+.license-manager-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+.license-manager-label {
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.25rem;
+}
+.license-cloud-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: rgba(56, 189, 248, 0.14);
+    color: #38bdf8;
+    padding: 0.45rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+.license-manager-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.85rem;
+}
+.chip-btn {
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.05);
+    color: #fff;
+    border-radius: 999px;
+    padding: 0.55rem 0.9rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+.chip-btn.secondary {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.25);
+    color: #38bdf8;
+}
+.license-manager-note {
+    display: block;
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+    line-height: 1.5;
+}
+
 /* ============ TAB BUTTON ACTIVE GLOBAL STYLING ============ */
 .tab-btn.active {
     background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple)) !important;
