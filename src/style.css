@@ -41,7 +41,6 @@ body {
 html, body {
     -webkit-text-size-adjust: 100%;
     -webkit-font-smoothing: antialiased;
-    padding-top: env(safe-area-inset-top);
 }
 
 /* Remove native iOS control styling that can distort layout */
@@ -99,7 +98,7 @@ input, textarea, select, button {
 
 /* Header */
 .glass-header {
-    padding: 0.85rem 1rem;
+    padding: calc(0.85rem + env(safe-area-inset-top)) 1rem 0.85rem 1rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
