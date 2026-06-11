@@ -18,6 +18,7 @@
     --glass-blur: blur(20px);
     --transition-smooth: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
     --shadow-premium: 0 20px 50px rgba(0, 0, 0, 0.4);
+    --font-numbers: 'Outfit', 'Sora', 'Inter', sans-serif;
 }
 
 * {
@@ -35,6 +36,8 @@ body {
     height: 100vh;
     height: 100dvh;
     overflow: hidden;
+    padding-top: env(safe-area-inset-top, 0);
+    padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
 /* iOS / Safari: prevent text auto-sizing and respect safe area */
@@ -55,6 +58,8 @@ input, textarea, select, button {
     flex-direction: column;
     height: 100vh;
     height: 100dvh;
+    padding-top: env(safe-area-inset-top, 0);
+    padding-bottom: env(safe-area-inset-bottom, 0);
     background: 
         radial-gradient(at 0% 0%, rgba(56, 189, 248, 0.15) 0px, transparent 50%),
         radial-gradient(at 100% 0%, rgba(129, 140, 248, 0.1) 0px, transparent 50%),
@@ -96,9 +101,20 @@ input, textarea, select, button {
     z-index: 4000;
 }
 
+.modal-overlay#modal-master {
+    align-items: center;
+    padding: 1.5rem;
+}
+
+#modal-master .glass-modal {
+    max-width: 640px;
+    width: min(100%, 640px);
+    border-radius: 28px;
+}
+
 /* Header */
 .glass-header {
-    padding: calc(0.85rem + env(safe-area-inset-top)) 1rem 0.85rem 1rem;
+    padding: calc(0.85rem + env(safe-area-inset-top, 0.85rem)) 1rem 0.85rem 1rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -181,6 +197,15 @@ input, textarea, select, button {
         max-width: 180px;
         font-size: 0.7rem;
     }
+    
+    /* Adjust balance cards to prevent text cut-off on mobile devices (e.g. iPhone) */
+    .balance-card {
+        padding: 1rem 0.60rem !important;
+        border-radius: 20px !important;
+    }
+    .balance-card h2 {
+        font-size: 1.35rem !important;
+    }
 }
 
 /* Content Area */
@@ -190,8 +215,7 @@ input, textarea, select, button {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;
-    padding: 1.5rem;
-    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    padding: 1.5rem 1.5rem calc(6rem + env(safe-area-inset-bottom, 1rem)) 1.5rem;
     /* iOS: prevent bounce from hiding content */
     -webkit-tap-highlight-color: transparent;
 }
@@ -897,6 +921,42 @@ input, textarea, select, button {
 .import-amount-negative { color: var(--accent-red); font-weight: 600; }
 .import-amount-positive { color: var(--accent-green); font-weight: 600; }
 
+/* Import type toggle button */
+.import-type-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 8px;
+    border-radius: 99px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+    outline: none;
+    user-select: none;
+}
+.import-type-toggle:hover {
+    transform: scale(1.06);
+    filter: brightness(1.15);
+}
+.import-type-toggle.expense {
+    background: rgba(244, 63, 94, 0.15);
+    color: #f43f5e;
+    border: 1px solid rgba(244, 63, 94, 0.35);
+}
+.import-type-toggle.income {
+    background: rgba(74, 222, 128, 0.15);
+    color: #4ade80;
+    border: 1px solid rgba(74, 222, 128, 0.35);
+}
+.import-type-toggle .type-icon {
+    font-size: 0.9rem;
+    font-weight: 900;
+    line-height: 1;
+}
+
 /* text-btn */
 .text-btn {
     background: none;
@@ -1325,9 +1385,11 @@ input, textarea, select, button {
     background: rgba(15, 23, 42, 0.88);
     border: 1px solid rgba(56, 189, 248, 0.18);
     border-radius: 24px;
-    padding: 1rem 1.25rem;
-    margin: 0.75rem 1rem 0 1rem;
-    box-shadow: 0 24px 54px rgba(15, 23, 42, 0.25);
+    max-width: 560px;
+    width: min(100%, 560px);
+    padding: 0.9rem 1rem;
+    margin: 0.75rem auto 0 auto;
+    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.22);
 }
 .license-dashboard-top {
     display: flex;
@@ -1443,6 +1505,35 @@ input, textarea, select, button {
     color: var(--text-secondary);
     font-size: 0.82rem;
     line-height: 1.5;
+}
+
+@media (max-width: 520px) {
+    .license-warning-banner,
+    .license-dashboard-card,
+    .license-manager-card {
+        margin-left: 0.75rem;
+        margin-right: 0.75rem;
+    }
+    .license-dashboard-actions,
+    .license-manager-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .license-dashboard-actions .submit-btn.small,
+    .license-dashboard-actions .text-btn,
+    .chip-btn {
+        width: 100%;
+        min-width: unset;
+    }
+    .license-dashboard-top,
+    .license-manager-top {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .license-dashboard-top .label,
+    .license-manager-label {
+        width: 100%;
+    }
 }
 
 /* ============ TAB BUTTON ACTIVE GLOBAL STYLING ============ */
@@ -1834,6 +1925,183 @@ input, textarea, select, button {
 }
 #floating-ai-chat-btn {
     animation: aiGlow 3s infinite ease-in-out;
+}
+
+/* Expressive numbers fonts */
+.balance-card h2,
+.t-amount,
+.stat-card h3,
+.goal-pct-badge,
+.dream-card-pct,
+.dream-card-saved,
+#weekly-achievement-progress,
+#weekly-saved-amount,
+#contas-paid-expenses,
+#contas-received-incomes,
+#contas-total-expenses,
+#contas-total-incomes {
+    font-family: var(--font-numbers);
+    letter-spacing: -0.02em;
+}
+
+/* Dream Cards Grid & Individual Dream Cards */
+.dreams-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1.25rem;
+    margin-top: 0.5rem;
+}
+
+.dream-card {
+    background-size: cover;
+    background-position: center;
+    border-radius: 24px;
+    border: 1px solid var(--border-glass);
+    padding: 1.25rem;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+    box-shadow: var(--shadow-premium);
+    animation: cascadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+    transition: var(--transition-smooth);
+}
+
+.dream-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.85) 100%);
+    z-index: 1;
+    pointer-events: none;
+}
+
+.dream-card:hover {
+    transform: translateY(-4px) scale(1.02);
+    border-color: rgba(139, 92, 246, 0.5);
+    box-shadow: 0 12px 30px rgba(139, 92, 246, 0.25);
+}
+
+.dream-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    z-index: 2;
+}
+
+.dream-card-title {
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: #fff;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+}
+
+.dream-delete-btn {
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--accent-red);
+    cursor: pointer;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition-smooth);
+    backdrop-filter: blur(4px);
+    z-index: 3;
+}
+
+.dream-delete-btn:hover {
+    background: var(--accent-red);
+    color: #fff;
+    transform: scale(1.1);
+}
+
+.dream-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    z-index: 2;
+    margin-top: auto;
+}
+
+.dream-card-progress-text {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    color: #fff;
+}
+
+.dream-card-saved {
+    font-size: 0.85rem;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+
+.dream-card-pct {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #c4b5fd;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+
+.dream-progress-bar {
+    width: 100%;
+    height: 8px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+    backdrop-filter: blur(2px);
+}
+
+.dream-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #a78bfa, #c084fc);
+    width: 0%;
+    border-radius: 4px;
+    transition: width 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 0 8px rgba(167, 139, 250, 0.5);
+}
+
+.dream-card-footer {
+    font-size: 0.78rem;
+    color: #d1d5db;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+
+.achievement-card {
+    transition: var(--transition-smooth);
+}
+
+.achievement-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 30px rgba(234, 179, 8, 0.15) !important;
+}
+
+.import-row-delete-btn {
+    background: rgba(244, 63, 94, 0.1);
+    border: 1px solid rgba(244, 63, 94, 0.2);
+    color: var(--accent-red);
+    cursor: pointer;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition-smooth);
+}
+
+.import-row-delete-btn:hover {
+    background: var(--accent-red);
+    color: #fff;
+    transform: scale(1.05);
 }
 
 

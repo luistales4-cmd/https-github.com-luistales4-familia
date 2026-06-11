@@ -199,6 +199,11 @@ export const db = {
         }
     },
 
+    invalidateCache() {
+        _cachedTxs = null;
+        _cachedMaster = null;
+    },
+
     // ---- MASTER CONFIG ----
     async getMaster(forceRefresh = false) {
         if (_cachedMaster && !forceRefresh) {
@@ -283,10 +288,17 @@ export const db = {
         return true;
     },
 
-    async addSavingsGoal(name, target) {
+    async addSavingsGoal(name, target, image = '') {
         const master = await this.getMaster();
         if (!master.savingsGoals) master.savingsGoals = [];
-        master.savingsGoals.push({ id: Date.now().toString(), name, target: parseFloat(target) || 0 });
+        master.savingsGoals.push({ id: Date.now().toString(), name, target: parseFloat(target) || 0, image });
+        await this.saveMaster(master);
+        return true;
+    },
+
+    async updateWeeklySavingsGoal(goalAmount) {
+        const master = await this.getMaster();
+        master.weeklySavingsGoal = parseFloat(goalAmount) || 0;
         await this.saveMaster(master);
         return true;
     },
@@ -497,7 +509,7 @@ export const db = {
         }
     },
 
-    async registerFamily(familyName, adminName, email, password, autoLogin = true, licenseDays = 30, extraEmails = []) {
+    async registerFamily(familyName, adminName, email, password, autoLogin = true, licenseDays = 30, extraEmails = [], whatsapp = '', welcomeMsg = '') {
         try {
             const cleanEmail = email.toLowerCase().trim();
             const familyId = cleanEmail;
@@ -531,7 +543,9 @@ export const db = {
                 status: 'active',
                 expiresAt: expiresAt,
                 createdAt: new Date().toISOString(),
-                authorizedEmails: authEmails
+                authorizedEmails: authEmails,
+                whatsapp: whatsapp ? whatsapp.replace(/\D/g, '') : '',
+                welcomeMsg: welcomeMsg || ''
             };
 
             const userData = {

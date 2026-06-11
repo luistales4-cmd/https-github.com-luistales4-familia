@@ -1,4 +1,5 @@
 import { db } from './db.js';
+import { supabase } from './supabaseClient.js';
 
 let categoryChart = null;
 let dailyChart = null;
@@ -52,20 +53,56 @@ function formatDateBR(dateStr) {
     return dateStr;
 }
 
+function formatDateForInput(dateStr) {
+    if (!dateStr) return '';
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+        return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+    }
+    return dateStr;
+}
+
+function parseDateInput(value) {
+    if (!value) return null;
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+        return trimmed;
+    }
+    const match = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+    if (!match) return null;
+    let day = Number(match[1]);
+    let month = Number(match[2]);
+    let year = Number(match[3]);
+    if (year < 100) {
+        year += 2000;
+    }
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+        return null;
+    }
+    return date.toISOString().split('T')[0];
+}
+
+function isLicenseAdmin(user) {
+    return user && user.email && user.email.toLowerCase().trim() === 'luistales4@gmail.com';
+}
+
 async function updateAppFlow() {
     let user = await db.getCurrentUser();
     let isExpiredOrBlocked = false;
+    let freshExpiresAt = null;
 
     if (user && user.role !== 'superadmin') {
         try {
             // Force a fresh fetch of the master configuration to check status/expiresAt
             const master = await db.getMaster(true);
+            freshExpiresAt = master.expiresAt || null;
 
             const todayStr = new Date().toISOString().split('T')[0];
             let currentStatus = master.status || 'active';
             
-            // Check if expired
-            if (master.expiresAt && todayStr > master.expiresAt) {
+            // Check if expired (today >= expiresAt means it expires on that day)
+            if (master.expiresAt && todayStr >= master.expiresAt) {
                 currentStatus = 'expired';
             }
 
@@ -84,7 +121,8 @@ async function updateAppFlow() {
             
             isExpiredOrBlocked = (currentStatus === 'expired' || currentStatus === 'blocked');
         } catch (e) {
-            console.error('Erro ao sincronizar status da licença com o servidor:', e);
+            console.error('Erro ao sincronizar status da licenga com o servidor:', e);
+            freshExpiresAt = user.expiresAt || null;
             // Fallback: try to load a local license file (useful for offline / static deployments)
             try {
                 const res = await fetch('/license.json', { cache: 'no-store' });
@@ -92,10 +130,11 @@ async function updateAppFlow() {
                     const lic = await res.json();
                     const todayStr = new Date().toISOString().split('T')[0];
                     let localStatus = lic.status || 'active';
-                    if (lic.expiresAt && todayStr > lic.expiresAt) localStatus = 'expired';
+                    if (lic.expiresAt && todayStr >= lic.expiresAt) localStatus = 'expired';
                     // sync to session user fields
                     user.status = localStatus;
                     user.expiresAt = lic.expiresAt || user.expiresAt;
+                    freshExpiresAt = user.expiresAt;
                     user.familyId = lic.adminEmail || user.familyId;
                     isExpiredOrBlocked = (localStatus === 'expired' || localStatus === 'blocked');
                 } else {
@@ -112,6 +151,16 @@ async function updateAppFlow() {
     const screenAuth = document.getElementById('screen-auth');
     const screenMain = document.getElementById('screen-main');
     const screenExpired = document.getElementById('screen-license-expired');
+    const masterBtn = document.getElementById('master-btn');
+    const licenseCard = document.querySelector('.license-dashboard-card');
+    const adminUser = isLicenseAdmin(user);
+
+    if (masterBtn) {
+        masterBtn.style.display = adminUser ? 'inline-flex' : 'none';
+    }
+    if (licenseCard) {
+        licenseCard.style.display = adminUser ? 'block' : 'none';
+    }
 
     if (isExpiredOrBlocked) {
         if (screenAuth) {
@@ -160,13 +209,14 @@ async function updateAppFlow() {
         } else {
             initializeApp();
 
-            // Check if license is expiring soon (<= 5 days) — show popup modal every login
+            // Check if license is expiring soon (<= 5 days) — use FRESH expiresAt from server
             let diffDays = null;
-            if (user.role !== 'superadmin' && user.expiresAt) {
+            const checkExpiresAt = freshExpiresAt || user.expiresAt;
+            if (user.role !== 'superadmin' && checkExpiresAt) {
                 try {
                     const today = new Date();
                     today.setHours(0, 0, 0, 0);
-                    const expParts = user.expiresAt.split('-');
+                    const expParts = checkExpiresAt.split('-');
                     const expDate = new Date(Number(expParts[0]), Number(expParts[1]) - 1, Number(expParts[2]), 0, 0, 0);
                     const diffTime = expDate - today;
                     diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
@@ -176,11 +226,11 @@ async function updateAppFlow() {
                         if (diffDays >= 0 && diffDays <= 5) {
                             const dateLabel = document.getElementById('license-warning-date');
                             const daysLabel = document.getElementById('license-warning-days');
-                            if (dateLabel) dateLabel.textContent = formatDateBR(user.expiresAt);
+                            if (dateLabel) dateLabel.textContent = formatDateBR(checkExpiresAt);
                             if (daysLabel) daysLabel.textContent = diffDays;
                             banner.classList.remove('hidden');
                             // Show popup warning modal on every login
-                            showLicenseWarningModal(diffDays, user.expiresAt);
+                            showLicenseWarningModal(diffDays, checkExpiresAt);
                         } else {
                             banner.classList.add('hidden');
                         }
@@ -193,10 +243,82 @@ async function updateAppFlow() {
                 if (banner) banner.classList.add('hidden');
             }
             updateLicenseDashboardCard(user, diffDays);
+
+            // ══ Verificação periódica de licença (a cada 5 min) para bloqueio automático ══
+            startPeriodicLicenseCheck();
         }
     }
 
     lucide.createIcons();
+}
+
+// ══════════════════════════════════════════════════════════════════
+// VERIFICAÇÃO PERIÓDICA DE LICENÇA — bloqueio automático a cada 5 min
+// ══════════════════════════════════════════════════════════════════
+let _licenseCheckInterval = null;
+
+function startPeriodicLicenseCheck() {
+    if (_licenseCheckInterval) return; // já iniciado
+
+    _licenseCheckInterval = setInterval(async () => {
+        try {
+            const session = db.getSession();
+            if (!session || !session.familyId) return;
+
+            // Superadmin não é bloqueado
+            if (session.role === 'superadmin') return;
+
+            // Busca dados frescos do servidor
+            const master = await db.getMaster(true);
+            if (!master) return;
+
+            const todayStr = new Date().toISOString().split('T')[0];
+            let currentStatus = master.status || 'active';
+
+            if (master.expiresAt && todayStr >= master.expiresAt) {
+                currentStatus = 'expired';
+            }
+
+            // ─── Bloqueio automático ───────────────────────────────────────
+            if (currentStatus === 'expired' || currentStatus === 'blocked') {
+                clearInterval(_licenseCheckInterval);
+                _licenseCheckInterval = null;
+                // Atualiza sessão local e recarrega o fluxo (mostra tela de expirado)
+                const sess = db.getSession();
+                if (sess) {
+                    sess.status = currentStatus;
+                    localStorage.setItem('fam_session', JSON.stringify(sess));
+                }
+                await updateAppFlow();
+                return;
+            }
+
+            // ─── Aviso de vencimento próximo (≤ 5 dias) ───────────────────
+            if (master.expiresAt) {
+                const expParts = master.expiresAt.split('-');
+                const expDate = new Date(Number(expParts[0]), Number(expParts[1]) - 1, Number(expParts[2]), 0, 0, 0);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const diffTime = expDate - today;
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                const banner = document.getElementById('license-warning-banner');
+                if (banner) {
+                    if (diffDays >= 0 && diffDays <= 5) {
+                        const dateLabel = document.getElementById('license-warning-date');
+                        const daysLabel = document.getElementById('license-warning-days');
+                        if (dateLabel) dateLabel.textContent = formatDateBR(master.expiresAt);
+                        if (daysLabel) daysLabel.textContent = diffDays;
+                        banner.classList.remove('hidden');
+                    } else {
+                        banner.classList.add('hidden');
+                    }
+                }
+            }
+        } catch (err) {
+            console.warn('[LicenseCheck] Erro na verificação periódica:', err);
+        }
+    }, 5 * 60 * 1000); // a cada 5 minutos
 }
 
 function showLicenseWarningModal(diffDays, expiresAt) {
@@ -247,7 +369,6 @@ function updateLicenseDashboardCard(user, diffDays) {
     const statusEl = document.getElementById('license-summary-status');
     const textEl = document.getElementById('license-summary-text');
     const btnOpenMaster = document.getElementById('btn-open-license-master');
-    const btnExtendCloud = document.getElementById('btn-license-extend-cloud');
 
     if (dateEl) {
         dateEl.textContent = user && user.expiresAt ? formatDateBR(user.expiresAt) : 'Pendente';
@@ -267,17 +388,26 @@ function updateLicenseDashboardCard(user, diffDays) {
     }
     if (textEl) {
         if (!user || !user.expiresAt) {
-            textEl.textContent = 'Defina a data de expiração para ativar a licença na nuvem.';
+            textEl.textContent = isLicenseAdmin(user)
+                ? 'Defina a data de expiração para ativar a licença na nuvem.'
+                : 'A licença é gerenciada pelo administrador.';
         } else if (diffDays !== null && diffDays < 0) {
             textEl.textContent = 'Licença expirada. Renove agora para restaurar o acesso.';
         } else if (diffDays !== null && diffDays <= 5) {
-            textEl.textContent = 'Vencimento próximo. Renove agora para evitar bloqueio.';
+            textEl.textContent = isLicenseAdmin(user)
+                ? 'Vencimento próximo. Renove agora para evitar bloqueio.'
+                : 'A licença expira em breve. Contate o administrador.';
         } else {
             textEl.textContent = 'Licença ativa e sincronizada automaticamente com a nuvem.';
         }
     }
     if (btnOpenMaster) {
+        btnOpenMaster.style.display = isLicenseAdmin(user) ? 'inline-flex' : 'none';
         btnOpenMaster.onclick = () => {
+            if (!isLicenseAdmin(user)) {
+                alert('Somente o usuário autorizado pode ajustar a licença.');
+                return;
+            }
             const modal = document.getElementById('modal-master');
             const loginStage = document.getElementById('master-login');
             const panelStage = document.getElementById('master-panel');
@@ -286,13 +416,6 @@ function updateLicenseDashboardCard(user, diffDays) {
             if (loginStage) loginStage.classList.remove('hidden');
             if (panelStage) panelStage.classList.add('hidden');
             if (superadminStage) superadminStage.classList.add('hidden');
-        };
-    }
-    if (btnExtendCloud) {
-        btnExtendCloud.onclick = () => {
-            const internalBtn = document.getElementById('btn-extend-30days');
-            if (internalBtn) internalBtn.click();
-            else alert('Abra o painel master para renovar a licença.');
         };
     }
 }
@@ -429,6 +552,104 @@ async function initializeApp() {
     }
     await renderDashboard();
     await populateCardsAndAccountsOptions();
+    setupRealtimeSubscription();
+    startPeriodicSync();
+}
+
+let _realtimeSubscription = null;
+function setupRealtimeSubscription() {
+    if (_realtimeSubscription) return;
+
+    const session = db.getSession();
+    if (!session || !session.familyId) return;
+
+    _realtimeSubscription = supabase
+        .channel('realtime-db-sync')
+        .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'transactions' },
+            async (payload) => {
+                console.log('Realtime change in transactions detected:', payload);
+                await refreshActiveViews();
+            }
+        )
+        .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'master_config' },
+            async (payload) => {
+                console.log('Realtime change in master_config detected:', payload);
+                await refreshActiveViews();
+            }
+        )
+        .subscribe();
+}
+
+async function refreshActiveViews() {
+    db.invalidateCache();
+    const activeView = document.querySelector('.view.active');
+    if (!activeView) return;
+    await _renderActiveView(activeView.id);
+}
+
+async function _renderActiveView(viewId) {
+    if (viewId === 'view-dashboard') {
+        await renderDashboard();
+    } else if (viewId === 'view-insights') {
+        await renderInsights();
+    } else if (viewId === 'view-cartao') {
+        await renderCardView(false);
+    } else if (viewId === 'view-contas') {
+        await renderContasView();
+    } else if (viewId === 'view-metas') {
+        await renderDashboard(); // metas/sonhos são renderizados como parte do dashboard
+    }
+}
+
+let _periodicSyncInterval = null;
+function startPeriodicSync() {
+    if (_periodicSyncInterval) return;
+    
+    // ─── Sincroniza quando o usuário volta para o app (celular) ───────────
+    document.addEventListener('visibilitychange', async () => {
+        if (document.visibilityState === 'visible') {
+            console.log('[Sync] App voltou ao foco — forçando atualização...');
+            try {
+                const session = db.getSession();
+                if (!session || !session.familyId) return;
+                await Promise.all([
+                    db.getTransactions(true),
+                    db.getMaster(true)
+                ]);
+                const activeView = document.querySelector('.view.active');
+                if (activeView) await _renderActiveView(activeView.id);
+            } catch (err) {
+                console.warn('[Sync] Erro ao sincronizar ao voltar ao foco:', err);
+            }
+        }
+    });
+
+    // ─── Polling periódico como fallback ──────────────────────────────────
+    _periodicSyncInterval = setInterval(async () => {
+        try {
+            const session = db.getSession();
+            if (!session || !session.familyId) return;
+            
+            // Se a aba está oculta (celular em background), não renderiza UI
+            if (document.visibilityState !== 'visible') return;
+
+            // Force fetch fresh data in background to update local cache
+            await Promise.all([
+                db.getTransactions(true),
+                db.getMaster(true)
+            ]);
+            
+            // Re-render current active view with the new data
+            const activeView = document.querySelector('.view.active');
+            if (activeView) await _renderActiveView(activeView.id);
+        } catch (err) {
+            console.warn('Erro na sincronização periódica de segundo plano:', err);
+        }
+    }, 5000); // Polling a cada 5 segundos
 }
 
 function populateYearOptions(selectElement) {
@@ -486,9 +707,12 @@ function setupPDFReport() {
 }
 
 async function generatePDFReport(month, year) {
-    const allTxs = await db.getTransactions();
-    const familyMembers = await db.getFamilyMembers();
-    const user = await db.getCurrentUser();
+    const [allTxs, familyMembers, user, masterConfig] = await Promise.all([
+        db.getTransactions(),
+        db.getFamilyMembers(),
+        db.getCurrentUser(),
+        db.getMaster()
+    ]);
     const familyName = user ? user.familyName : 'Minha Família';
 
     const monthNames = [
@@ -504,10 +728,9 @@ async function generatePDFReport(month, year) {
         return d.getMonth() === Number(month) && d.getFullYear() === Number(year);
     });
 
-    const isCard = (t) => {
-        const desc = t.description || '';
-        return t.category === 'Cartão de Crédito' || isCardPayment(desc) || desc.toLowerCase().includes('[cartão]');
-    };
+    const cardNames = (masterConfig && masterConfig.cards || []).map(c => c.name.toLowerCase().trim());
+    const isCard = (t) => isCardTransaction(t, cardNames);
+
 
     const isVale = (t) => t.category === 'Vale Alimentação' || (t.description && t.description.includes(' [VA]'));
 
@@ -661,41 +884,89 @@ async function generatePDFReport(month, year) {
 </body>
 </html>`;
 
-            // iOS Safari-compatible: use Blob URL and open in new window for sharing/printing
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-        if (isIOS) {
-            const blob = new Blob([htmlContent], { type: 'text/html' });
-            const blobUrl = URL.createObjectURL(blob);
-            // Open the blob URL in a new tab/window; user can then share or print
-            const printWindow = window.open(blobUrl, '_blank');
-            if (!printWindow) {
-                // Fallback: download the file
-                const a = document.createElement('a');
-                a.href = blobUrl;
-                a.download = `relatorio-${monthName}-${year}.html`;
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-            } else {
-                // Revoke after a short delay
-                setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-            }
-        } else {
-        // Desktop / Android: standard approach
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-            printWindow.document.write(htmlContent);
-            printWindow.document.close();
-        } else {
-            // Fallback if popup blocked: download as HTML file
-            const blob = new Blob([htmlContent], { type: 'text/html' });
-            const blobUrl = URL.createObjectURL(blob);
+    // ── Exibição universal: modal full-screen dentro do próprio app ──────────
+    // Funciona em iOS Safari, Android, Desktop — sem depender de window.open() ou Blob URL
+    _showReportModal(htmlContent, monthName, year);
+}
+
+function _showReportModal(htmlContent, monthName, year) {
+    // Remove modal anterior se existir
+    const existing = document.getElementById('pdf-report-modal');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'pdf-report-modal';
+    overlay.style.cssText = `
+        position: fixed; inset: 0; z-index: 99999;
+        background: #fff;
+        display: flex; flex-direction: column;
+        overflow: hidden;
+    `;
+
+    // Barra de ações no topo
+    overlay.innerHTML = `
+        <div id="pdf-action-bar" style="
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; padding: 10px 16px;
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            flex-shrink: 0;
+        ">
+            <span style="color:#fff; font-weight:700; font-size:0.95rem;">
+                📄 Relatório — ${monthName}/${year}
+            </span>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <button id="pdf-btn-print" style="
+                    background: #4f46e5; color: #fff; border: none;
+                    border-radius: 10px; padding: 8px 16px;
+                    font-weight: 700; font-size: 0.85rem; cursor: pointer;
+                    display: flex; align-items: center; gap: 6px;
+                ">🖨️ Imprimir / Salvar PDF</button>
+                <button id="pdf-btn-close" style="
+                    background: rgba(255,255,255,0.1); color: #fff; border: none;
+                    border-radius: 10px; padding: 8px 14px;
+                    font-weight: 700; font-size: 0.85rem; cursor: pointer;
+                ">✕ Fechar</button>
+            </div>
+        </div>
+        <iframe id="pdf-iframe" style="flex:1; border:none; width:100%; background:#fff;"></iframe>
+    `;
+
+    document.body.appendChild(overlay);
+
+    // Escreve o conteúdo no iframe (funciona em iOS sem popups)
+    const iframe = overlay.querySelector('#pdf-iframe');
+    iframe.onload = () => {
+        try {
+            // Remove botões internos do iframe para não duplicar
+            const innerBar = iframe.contentDocument && iframe.contentDocument.querySelector('.action-bar');
+            if (innerBar) innerBar.style.display = 'none';
+        } catch(e) {}
+    };
+    // Usa srcdoc para máxima compatibilidade (iOS Safari >= 14 suporta)
+    iframe.srcdoc = htmlContent;
+
+    // Botão imprimir: chama window.print() dentro do iframe
+    overlay.querySelector('#pdf-btn-print').onclick = () => {
+        try {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+        } catch(e) {
+            // Fallback: download como HTML
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = blobUrl;
+            a.href = url;
             a.download = `relatorio-${monthName}-${year}.html`;
+            document.body.appendChild(a);
             a.click();
-            setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
         }
-    }
+    };
+
+    // Botão fechar
+    overlay.querySelector('#pdf-btn-close').onclick = () => overlay.remove();
 }
 
 // ============ DASHBOARD ============
@@ -708,11 +979,9 @@ async function renderDashboard() {
         db.getFamilyMembers()
     ]);
 
-    // Helper to detect a card transaction (category OR description keywords)
-    const isCard = (t) => {
-        const desc = t.description || '';
-        return t.category === 'Cartão de Crédito' || isCardPayment(desc) || desc.toLowerCase().includes('[cartão]');
-    };
+    const cardNames = (masterConfig && masterConfig.cards || []).map(c => c.name.toLowerCase().trim());
+    const isCard = (t) => isCardTransaction(t, cardNames);
+
     
     const isVale = (t) => t.category === 'Vale Alimentação' || (t.description && t.description.includes(' [VA]'));
 
@@ -805,6 +1074,7 @@ async function renderDashboard() {
     animateValue(document.getElementById('total-expense'), totalExpenseMonth);
 
     renderMultipleGoals(txs, totalSavings, masterConfig);
+    updateWeeklySavingsAchievement(allTxs, masterConfig);
     updateDailyChart(txs, dashMonth, dashYear);
 
     // Lógica do Maior Gasto do Mês
@@ -853,17 +1123,18 @@ async function renderDashboard() {
 
     // Sort by date descending (newest first) before rendering
     const txsSorted = [...txs].sort((a, b) => new Date(b.date) - new Date(a.date));
-    renderTransactionList(txsSorted, familyMembers);
+    renderTransactionList(txsSorted, familyMembers, masterConfig);
     updateDashboardCategoryChart(txs);
     updateDashboardTrendChart(allTxs);
 }
 
-function renderTransactionList(txs, familyMembers) {
+function renderTransactionList(txs, familyMembers, masterConfig) {
     const container = document.getElementById('recent-transactions');
     if (txs.length === 0) {
         container.innerHTML = '<p class="label" style="text-align:center;padding:2rem">Nenhum lançamento neste mês.</p>';
         return;
     }
+    const cardNames = (masterConfig && masterConfig.cards || []).map(c => c.name.toLowerCase().trim());
     container.innerHTML = txs.map((t, index) => {
         let cleanDesc = t.description || '';
         cleanDesc = cleanDesc.replace(/\s*\[imp:[^\]]+\]/gi, '').replace(' [VA]', '');
@@ -876,7 +1147,8 @@ function renderTransactionList(txs, familyMembers) {
         }
 
         const isVale = t.category === 'Vale Alimentação' || (t.description && t.description.includes(' [VA]'));
-        const isCard = t.category === 'Cartão de Crédito' || isCardPayment(cleanDesc) || (t.description && t.description.toLowerCase().includes('[cartão]'));
+        const isCard = isCardTransaction(t, cardNames);
+
         
         // Buscar o nome de quem lançou
         const member = (familyMembers || []).find(m => m.email.toLowerCase() === (t.user_id || '').toLowerCase());
@@ -1365,20 +1637,47 @@ function setupMasterPanel() {
     const superadminStage = document.getElementById('superadmin-panel');
 
     document.getElementById('master-btn').onclick = async () => {
+        const user = await db.getCurrentUser();
+        if (!isLicenseAdmin(user) && user?.role !== 'superadmin') {
+            alert('Somente o usuário autorizado pode ajustar a licença.');
+            return;
+        }
         modal.classList.add('active');
         loginStage.classList.remove('hidden');
         panelStage.classList.add('hidden');
         if (superadminStage) superadminStage.classList.add('hidden');
         document.getElementById('master-password').value = '';
         
-        const user = await db.getCurrentUser();
         if (user && user.role !== 'superadmin') {
             const master = await db.getMaster();
             document.getElementById('master-monthly-goal').value = master.monthlyGoal || '';
-            const licenseInput = document.getElementById('master-license-expires');
-            if (licenseInput) {
-                licenseInput.value = master.expiresAt || '';
+            if (document.getElementById('master-weekly-savings-goal')) {
+                document.getElementById('master-weekly-savings-goal').value = master.weeklySavingsGoal || '';
             }
+            const licenseInput = document.getElementById('master-license-expires');
+            const datePicker = document.getElementById('master-license-date-picker');
+            if (licenseInput) {
+                licenseInput.value = formatDateForInput(master.expiresAt || '');
+                // Sync date picker when text field changes
+                licenseInput.oninput = () => {
+                    const iso = parseDateInput(licenseInput.value);
+                    if (iso && datePicker) datePicker.value = iso;
+                };
+            }
+            if (datePicker) {
+                datePicker.value = master.expiresAt || '';
+                // Sync text field when date picker changes
+                datePicker.onchange = () => {
+                    if (datePicker.value && licenseInput) {
+                        licenseInput.value = formatDateForInput(datePicker.value);
+                    }
+                };
+            }
+            // Show/hide license buttons for admin only
+            ['btn-extend-30days','btn-extend-60days','btn-extend-90days','btn-update-license'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = isLicenseAdmin(user) ? '' : 'none';
+            });
         }
     };
 
@@ -1387,6 +1686,10 @@ function setupMasterPanel() {
         const isValid = await db.verifyMasterPassword(password);
         if (isValid) {
             const user = await db.getCurrentUser();
+            if (!isLicenseAdmin(user) && user?.role !== 'superadmin') {
+                alert('Somente o usuário autorizado pode ajustar a licença.');
+                return;
+            }
             loginStage.classList.add('hidden');
             if (user && user.role === 'superadmin') {
                 panelStage.classList.add('hidden');
@@ -1397,6 +1700,10 @@ function setupMasterPanel() {
             } else {
                 panelStage.classList.remove('hidden');
                 if (superadminStage) superadminStage.classList.add('hidden');
+                ['btn-extend-30days','btn-extend-60days','btn-extend-90days','btn-update-license'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = isLicenseAdmin(user) ? '' : 'none';
+                });
                 await renderAuthorizedList();
             }
         } else {
@@ -1432,15 +1739,70 @@ function setupMasterPanel() {
         }
     };
 
+    const btnSaveWeekly = document.getElementById('btn-save-weekly-savings-goal');
+    if (btnSaveWeekly) {
+        btnSaveWeekly.onclick = async () => {
+            const goal = document.getElementById('master-weekly-savings-goal').value;
+            const oldHtml = btnSaveWeekly.innerHTML;
+            btnSaveWeekly.innerHTML = '<i data-lucide="loader" class="spin"></i>';
+            
+            if (await db.updateWeeklySavingsGoal(goal)) {
+                await renderDashboard();
+                btnSaveWeekly.innerHTML = '<i data-lucide="check"></i>';
+                setTimeout(() => { btnSaveWeekly.innerHTML = oldHtml; lucide.createIcons(); }, 2000);
+            } else {
+                btnSaveWeekly.innerHTML = '<i data-lucide="x"></i>';
+                setTimeout(() => { btnSaveWeekly.innerHTML = oldHtml; lucide.createIcons(); }, 2000);
+            }
+        };
+    }
+
     const btnUpdateLicense = document.getElementById('btn-update-license');
+    const btnExtend30Days = document.getElementById('btn-extend-30days');
+    const btnExtend60Days = document.getElementById('btn-extend-60days');
+    const btnExtend90Days = document.getElementById('btn-extend-90days');
     const btnClearLocal = document.getElementById('btn-clear-local-license');
+
+    // Helper: extend license by N days from current expiry
+    async function extendLicenseByDays(days, btnEl) {
+        const inp = document.getElementById('master-license-expires');
+        if (!inp) return alert('Campo de data não encontrado');
+        let isoDate = parseDateInput(inp.value) || new Date().toISOString().split('T')[0];
+        const baseDate = new Date(isoDate);
+        baseDate.setDate(baseDate.getDate() + days);
+        const newExpires = baseDate.toISOString().split('T')[0];
+        inp.value = formatDateForInput(newExpires);
+        const datePicker = document.getElementById('master-license-date-picker');
+        if (datePicker) datePicker.value = newExpires;
+
+        const oldHtml = btnEl.innerHTML;
+        btnEl.innerHTML = '<i data-lucide="loader" class="spin"></i>';
+        lucide.createIcons();
+        try {
+            const success = await db.updateCurrentFamilyLicense(newExpires);
+            if (success) {
+                localStorage.removeItem('local_license_expires');
+                alert(`Licença renovada por +${days} dias até ` + formatDateBR(newExpires));
+                await updateAppFlow();
+            } else {
+                alert('Não foi possível renovar a licença. Tente novamente.');
+            }
+        } catch (error) {
+            alert('Erro ao renovar a licença: ' + error.message);
+        } finally {
+            btnEl.innerHTML = oldHtml;
+            lucide.createIcons();
+        }
+    }
 
     if (btnUpdateLicense) {
         btnUpdateLicense.onclick = async () => {
             const inp = document.getElementById('master-license-expires');
             if (!inp) return alert('Campo de data não encontrado');
-            const d = inp.value;
-            if (!d) return alert('Selecione uma data de expiração');
+            const rawValue = inp.value;
+            if (!rawValue) return alert('Selecione uma data de expiração');
+            const d = parseDateInput(rawValue);
+            if (!d) return alert('Data inválida. Use DD/MM/AAAA.');
 
             const oldHtml = btnUpdateLicense.innerHTML;
             btnUpdateLicense.innerHTML = '<i data-lucide="loader" class="spin"></i>';
@@ -1463,43 +1825,9 @@ function setupMasterPanel() {
         };
     }
 
-    const btnExtend30Days = document.getElementById('btn-extend-30days');
-    if (btnExtend30Days) {
-        btnExtend30Days.onclick = async () => {
-            const inp = document.getElementById('master-license-expires');
-            if (!inp) return alert('Campo de data não encontrado');
-            const today = new Date();
-            let baseDate = today;
-            if (inp.value) {
-                const parts = inp.value.split('-');
-                if (parts.length === 3) {
-                    baseDate = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-                }
-            }
-            baseDate.setDate(baseDate.getDate() + 30);
-            const newExpires = baseDate.toISOString().split('T')[0];
-            inp.value = newExpires;
-
-            const oldHtml = btnExtend30Days.innerHTML;
-            btnExtend30Days.innerHTML = '<i data-lucide="loader" class="spin"></i>';
-
-            try {
-                const success = await db.updateCurrentFamilyLicense(newExpires);
-                if (success) {
-                    localStorage.removeItem('local_license_expires');
-                    alert('Licença renovada por +30 dias até ' + formatDateBR(newExpires));
-                    await updateAppFlow();
-                } else {
-                    alert('Não foi possível renovar a licença. Tente novamente.');
-                }
-            } catch (error) {
-                alert('Erro ao renovar a licença: ' + error.message);
-            } finally {
-                btnExtend30Days.innerHTML = oldHtml;
-                lucide.createIcons();
-            }
-        };
-    }
+    if (btnExtend30Days) btnExtend30Days.onclick = () => extendLicenseByDays(30, btnExtend30Days);
+    if (btnExtend60Days) btnExtend60Days.onclick = () => extendLicenseByDays(60, btnExtend60Days);
+    if (btnExtend90Days) btnExtend90Days.onclick = () => extendLicenseByDays(90, btnExtend90Days);
 
     if (btnClearLocal) {
         btnClearLocal.onclick = () => {
@@ -1572,10 +1900,28 @@ function setupMasterPanel() {
                     statusBadge = `<span class="badge badge-warning" style="font-size: 0.65rem; padding: 0.15rem 0.4rem; border-radius: 4px; background: rgba(251,191,36,0.15); color: #fbbf24; border: 1px solid rgba(251,191,36,0.3);">Expirado</span>`;
                 }
 
-                // Sub-members
                 const familyUsers = users.filter(u => u.familyId === f.familyId);
                 const registeredEmails = new Set(familyUsers.map(u => u.email.toLowerCase()));
                 const pendingEmails = (f.authorizedEmails || []).filter(email => !registeredEmails.has(email.toLowerCase()));
+
+                // Calcular dias restantes de licença
+                let daysLeft = Infinity;
+                if (f.expiresAt) {
+                    const msLeft = new Date(f.expiresAt).getTime() - new Date(today).getTime();
+                    daysLeft = Math.ceil(msLeft / (1000 * 60 * 60 * 24));
+                }
+                let daysLeftBadge = '';
+                if (!isBlocked && f.expiresAt) {
+                    if (daysLeft <= 0) {
+                        daysLeftBadge = `<span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(244,63,94,0.15); color:#f43f5e; border:1px solid rgba(244,63,94,0.3);">⚠ Expirado</span>`;
+                    } else if (daysLeft <= 5) {
+                        daysLeftBadge = `<span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(244,63,94,0.15); color:#f43f5e; border:1px solid rgba(244,63,94,0.3);">⚠ ${daysLeft}d restante${daysLeft === 1 ? '' : 's'}</span>`;
+                    } else if (daysLeft <= 15) {
+                        daysLeftBadge = `<span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:99px; background:rgba(251,191,36,0.15); color:#fbbf24; border:1px solid rgba(251,191,36,0.3);">⏳ ${daysLeft}d restantes</span>`;
+                    } else {
+                        daysLeftBadge = `<span style="font-size:0.68rem; font-weight:600; padding:2px 7px; border-radius:99px; background:rgba(74,222,128,0.1); color:#4ade80; border:1px solid rgba(74,222,128,0.2);">✓ ${daysLeft}d</span>`;
+                    }
+                }
 
                 return `
                 <li class="sa-family-item" style="padding: 0.75rem; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 0.5rem;">
@@ -1587,18 +1933,28 @@ function setupMasterPanel() {
                         ${statusBadge}
                     </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; color: var(--text-secondary);">
-                        <span>Expira: <strong style="color: #e2e8f0;">${f.expiresAt ? formatDateBR(f.expiresAt) : 'N/A'}</strong></span>
+                        <span>Expira: <strong style="color: ${daysLeft <= 5 ? '#f43f5e' : daysLeft <= 15 ? '#fbbf24' : '#e2e8f0'}">${f.expiresAt ? formatDateBR(f.expiresAt) : 'N/A'}</strong></span>
+                        ${daysLeftBadge}
                     </div>
-                    <div style="display: flex; gap: 0.5rem; margin-top: 0.25rem;">
-                        <div style="display: flex; align-items: center; gap: 0.25rem; background: rgba(0,0,0,0.3); padding: 0.25rem 0.5rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); flex: 1;">
-                            <input type="number" class="sa-days-input" placeholder="Dias" min="1" step="1" style="width: 40px; background: transparent; border: none; color: #fff; font-size: 0.75rem; text-align: center;" value="30">
-                            <button class="sa-btn-extend text-btn" data-family-id="${f.familyId}" data-expires-at="${f.expiresAt || today}" style="font-size: 0.75rem; color: var(--accent-blue); font-weight: bold; padding: 0; background: none; border: none; cursor: pointer;">Renovar</button>
+                    <!-- Quick actions bar -->
+                    <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.25rem;">
+                        <!-- Renovar por dias -->
+                        <div style="display: flex; align-items: center; gap: 0.25rem; background: rgba(0,0,0,0.3); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); flex: 1; min-width: 140px;">
+                            <input type="number" class="sa-days-input" placeholder="Dias" min="1" step="1" style="width: 44px; background: transparent; border: none; color: #fff; font-size: 0.75rem; text-align: center;" value="30">
+                            <button class="sa-btn-extend text-btn" data-family-id="${f.familyId}" data-expires-at="${f.expiresAt || today}" style="font-size: 0.75rem; color: var(--accent-blue); font-weight: bold; padding: 0; background: none; border: none; cursor: pointer;">+dias</button>
+                            <span style="color:rgba(255,255,255,0.2);">|</span>
+                            <input type="date" class="sa-date-input" style="background: transparent; border: none; color: #94a3b8; font-size: 0.72rem; cursor: pointer; width: 110px;" title="Definir data exata" value="${f.expiresAt || ''}">
+                            <button class="sa-btn-set-date text-btn" data-family-id="${f.familyId}" style="font-size: 0.72rem; color: #4ade80; font-weight: bold; padding: 0; background: none; border: none; cursor: pointer;" title="Salvar data exata">✓</button>
                         </div>
-                        <button class="sa-btn-toggle-status text-btn" data-family-id="${f.familyId}" data-status="${f.status || 'active'}" style="font-size: 0.75rem; border: 1px solid ${isBlocked ? 'rgba(74,222,128,0.3)' : 'rgba(244,63,94,0.3)'}; border-radius: 6px; padding: 0.25rem 0.5rem; background: ${isBlocked ? 'rgba(74,222,128,0.1)' : 'rgba(244,63,94,0.1)'}; color: ${isBlocked ? '#4ade80' : '#f43f5e'}; min-width: 85px; cursor: pointer; justify-content: center;">
-                            ${isBlocked ? 'Desbloq.' : 'Bloquear'}
+                        <!-- Bloquear/Desbloquear -->
+                        <button class="sa-btn-toggle-status text-btn" data-family-id="${f.familyId}" data-status="${f.status || 'active'}" style="font-size: 0.75rem; border: 1px solid ${isBlocked ? 'rgba(74,222,128,0.3)' : 'rgba(244,63,94,0.3)'}; border-radius: 6px; padding: 0.2rem 0.5rem; background: ${isBlocked ? 'rgba(74,222,128,0.1)' : 'rgba(244,63,94,0.1)'}; color: ${isBlocked ? '#4ade80' : '#f43f5e'}; cursor: pointer;">
+                            ${isBlocked ? '🔓 Desbloquear' : '🔒 Bloquear'}
                         </button>
-                        <button class="sa-btn-delete text-btn" data-family-id="${f.familyId}" style="font-size: 0.75rem; border: 1px solid rgba(244,63,94,0.3); border-radius: 6px; padding: 0.25rem 0.5rem; background: rgba(244,63,94,0.1); color: #f43f5e; cursor: pointer;" title="Excluir Família">
-                            <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+                        <!-- Notificar WhatsApp -->
+                        ${f.whatsapp ? `<button class="sa-btn-notify text-btn" data-family-id="${f.familyId}" data-whatsapp="${f.whatsapp}" data-name="${f.name || ''}" data-days="${daysLeft}" style="font-size: 0.75rem; border: 1px solid rgba(37,211,102,0.3); border-radius: 6px; padding: 0.2rem 0.5rem; background: rgba(37,211,102,0.1); color: #25d366; cursor: pointer;" title="Enviar aviso de vencimento no WhatsApp">📱 Notificar</button>` : ''}
+                        <!-- Excluir -->
+                        <button class="sa-btn-delete text-btn" data-family-id="${f.familyId}" style="font-size: 0.75rem; border: 1px solid rgba(244,63,94,0.3); border-radius: 6px; padding: 0.2rem 0.5rem; background: rgba(244,63,94,0.1); color: #f43f5e; cursor: pointer;" title="Excluir Família">
+                            <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i>
                         </button>
                     </div>
 
@@ -1668,10 +2024,29 @@ function setupMasterPanel() {
 
                     const success = await db.updateFamilyLicense(familyId, 'active', newExpires);
                     if (success) {
-                        alert('Licença renovada com sucesso até ' + formatDateBR(newExpires));
+                        alert(`Licença renovada +${days} dias até ` + formatDateBR(newExpires));
                         await renderSuperadminPanel();
                     } else {
                         alert('Erro ao renovar licença.');
+                    }
+                };
+            });
+
+            // Handler: definir data exata de expiração
+            familyListContainer.querySelectorAll('.sa-btn-set-date').forEach(btn => {
+                btn.onclick = async () => {
+                    const familyId = btn.getAttribute('data-family-id');
+                    const dateInput = btn.previousElementSibling;
+                    const newExpires = dateInput && dateInput.value;
+                    if (!newExpires) return alert('Selecione uma data no calendário.');
+                    if (confirm(`Definir expiração para ${formatDateBR(newExpires)} para esta família?`)) {
+                        const success = await db.updateFamilyLicense(familyId, 'active', newExpires);
+                        if (success) {
+                            alert('Data de expiração definida para ' + formatDateBR(newExpires));
+                            await renderSuperadminPanel();
+                        } else {
+                            alert('Erro ao atualizar data.');
+                        }
                     }
                 };
             });
@@ -1774,6 +2149,25 @@ function setupMasterPanel() {
                 };
             });
 
+            // Notificar via WhatsApp
+            familyListContainer.querySelectorAll('.sa-btn-notify').forEach(btn => {
+                btn.onclick = () => {
+                    const whatsapp = btn.getAttribute('data-whatsapp');
+                    const name = btn.getAttribute('data-name') || 'Cliente';
+                    const days = parseInt(btn.getAttribute('data-days'));
+                    let msg;
+                    if (days <= 0) {
+                        msg = `Olá ${name}! ⚠️ Sua licença do Família Finance *já expirou*. Para continuar usando o sistema, entre em contato conosco para renovação. Agradecemos a preferência! 🙏`;
+                    } else if (days <= 5) {
+                        msg = `Olá ${name}! ⚠️ Atenção: sua licença do Família Finance vence em apenas *${days} dia${days === 1 ? '' : 's'}*. Renove agora para não perder o acesso! Entre em contato conosco. 📱`;
+                    } else {
+                        msg = `Olá ${name}! 📅 Sua licença do Família Finance vence em *${days} dias*. Caso queira renovar com antecedência, entre em contato conosco. Obrigado! 🙏`;
+                    }
+                    const encoded = encodeURIComponent(msg);
+                    window.open(`https://wa.me/${whatsapp}?text=${encoded}`, '_blank');
+                };
+            });
+
             lucide.createIcons();
         };
 
@@ -1811,8 +2205,10 @@ function setupMasterPanel() {
             const licenseDays = parseInt(document.getElementById('sa-license-days').value) || 30;
 
             const extraEmails = extraEmailsRaw ? extraEmailsRaw.split(',').map(e => e.trim()).filter(e => e) : [];
+            const whatsapp = (document.getElementById('sa-whatsapp')?.value || '').replace(/\D/g,'');
+            const welcomeMsg = document.getElementById('sa-welcome-msg')?.value || '';
 
-            const result = await db.registerFamily(familyName, adminName, email, password, false, licenseDays, extraEmails);
+            const result = await db.registerFamily(familyName, adminName, email, password, false, licenseDays, extraEmails, whatsapp, welcomeMsg);
 
             if (submitBtn) {
                 submitBtn.disabled = false;
@@ -2118,6 +2514,11 @@ function setupNavigation() {
             document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
             item.classList.add('active');
             document.getElementById(`view-${target}`).classList.add('active');
+            
+            // Invalida cache ao mudar de tela para garantir dados atualizados do banco
+            db.invalidateCache();
+            
+            if (target === 'dashboard') await renderDashboard();
             if (target === 'insights') await renderInsights();
             if (target === 'cartao') await renderCardView();
             if (target === 'contas') await renderContasView();
@@ -2165,10 +2566,11 @@ async function renderCardView(updateFilterOptions = true) {
         db.getMaster()
     ]);
 
+    const cardNames = (masterConfig && masterConfig.cards || []).map(c => c.name.toLowerCase().trim());
+    // isCardTx: inclui Pagamento de Fatura para exibição na view de cartão
     const isCardTx = (t) => {
-        const desc = (t.description || '').replace(/\s*\[imp:[^\]]+\]/gi, '');
-        const hasCardTag = desc.toLowerCase().includes('[cartão]');
-        return t.category === 'Cartão de Crédito' || t.category === 'Pagamento de Fatura' || isCardPayment(desc) || hasCardTag;
+        if (t.category === 'Pagamento de Fatura') return true;
+        return isCardTransaction(t, cardNames);
     };
 
     const allCardTxs = allTxs.filter(isCardTx);
@@ -2386,6 +2788,16 @@ async function openMultiPayModal(invoiceTotal, allCardTxs, accumTxs, activeCardF
     document.getElementById('mp-remaining').textContent = formatCurrency(invoiceTotal);
     document.getElementById('mp-remaining').style.color = 'var(--accent-blue)';
 
+    const dateInput = document.getElementById('mp-date');
+    if (dateInput) {
+        const today = new Date();
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const dd = String(today.getDate()).padStart(2, '0');
+        dateInput.value = `${yyyy}-${mm}-${dd}`;
+        dateInput.min = `${yyyy}-${mm}-${dd}`;
+    }
+
     const master = await db.getMaster();
 
     // Detect card accounts from transaction descriptions
@@ -2404,6 +2816,9 @@ async function openMultiPayModal(invoiceTotal, allCardTxs, accumTxs, activeCardF
 
     const cardList = document.getElementById('mp-card-list');
     cardList.innerHTML = '';
+    // Reset confirm button (pode ter sido desativado numa abertura anterior)
+    const btnConfirmReset = document.getElementById('btn-confirm-multi-pay');
+    if (btnConfirmReset) btnConfirmReset.disabled = false;
 
     // If a specific card filter is active, show only that card pre-filled
     if (activeCardFilter) {
@@ -2412,11 +2827,20 @@ async function openMultiPayModal(invoiceTotal, allCardTxs, accumTxs, activeCardF
             const m = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
             return m && m[1].trim() === activeCardFilter;
         });
-        const cardPayments = cardAccumTxs.filter(t => t.type === 'income');
-        const cardExpenses = cardAccumTxs.filter(t => t.type === 'expense');
+        // Pagamento de Fatura é expense, não income — incluir nos pagamentos
+        const cardPayments = cardAccumTxs.filter(t => t.category === 'Pagamento de Fatura' || t.type === 'income');
+        const cardExpenses = cardAccumTxs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura');
         const cardOwes = Math.max(0, cardExpenses.reduce((s, t) => s + t.amount, 0) - cardPayments.reduce((s, t) => s + t.amount, 0));
 
-        addMultiPayCardRow(cardList, activeCardFilter, cardOwes, invoiceTotal);
+        if (cardOwes > 0) {
+            addMultiPayCardRow(cardList, activeCardFilter, cardOwes, invoiceTotal);
+        } else {
+            cardList.innerHTML = `<div style="text-align:center;padding:1.5rem;color:var(--accent-green);font-weight:600;font-size:0.95rem;">
+                ✅ Fatura já está paga!
+            </div>`;
+            document.getElementById('btn-confirm-multi-pay').disabled = true;
+        }
+
     } else if (accSet.size > 0) {
         // Show all cards with outstanding balances
         Array.from(accSet).sort().forEach(cardName => {
@@ -2424,12 +2848,24 @@ async function openMultiPayModal(invoiceTotal, allCardTxs, accumTxs, activeCardF
                 const m = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
                 return m && m[1].trim() === cardName;
             });
-            const cardPayments = cardAccumTxs.filter(t => t.type === 'income');
-            const cardExpenses = cardAccumTxs.filter(t => t.type === 'expense');
+            // Pagamento de Fatura é expense, não income — incluir nos pagamentos
+            const cardPayments = cardAccumTxs.filter(t => t.category === 'Pagamento de Fatura' || t.type === 'income');
+            const cardExpenses = cardAccumTxs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura');
             const cardOwes = Math.max(0, cardExpenses.reduce((s, t) => s + t.amount, 0) - cardPayments.reduce((s, t) => s + t.amount, 0));
 
-            addMultiPayCardRow(cardList, cardName, cardOwes, 0);
+            // Só exibe cartões com saldo devedor
+            if (cardOwes > 0) {
+                addMultiPayCardRow(cardList, cardName, cardOwes, 0);
+            }
         });
+
+        // Se nenhum cartão com saldo devedor foi adicionado → tudo quitado
+        if (cardList.children.length === 0) {
+            cardList.innerHTML = `<div style="text-align:center;padding:1.5rem;color:var(--accent-green);font-weight:600;font-size:0.95rem;">
+                ✅ Todas as faturas já estão pagas!
+            </div>`;
+            document.getElementById('btn-confirm-multi-pay').disabled = true;
+        }
     } else {
         // No specific cards detected, show a single generic row
         addMultiPayCardRow(cardList, '', 0, invoiceTotal);
@@ -2461,7 +2897,10 @@ function addMultiPayCardRow(container, cardName, cardBalance, prefillAmount) {
     row.style.cssText = 'display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; background: rgba(0,0,0,0.2); border-radius: 10px; border: 1px solid rgba(255,255,255,0.08);';
 
     const displayName = cardName || 'Dinheiro / Conta Geral';
-    const balanceText = cardBalance > 0 ? `Deve: ${formatCurrency(cardBalance)}` : '';
+    const balanceColor = cardBalance > 0 ? 'var(--accent-red)' : 'var(--accent-green)';
+    const balanceText  = cardBalance > 0
+        ? `Deve: ${formatCurrency(cardBalance)}`
+        : `Quitado ✅`;
 
     row.innerHTML = `
         <label style="display: flex; align-items: center; gap: 0.5rem; flex: 1; cursor: pointer; min-width: 0;">
@@ -2471,7 +2910,7 @@ function addMultiPayCardRow(container, cardName, cardBalance, prefillAmount) {
                     <i data-lucide="credit-card" style="width:14px;height:14px;color:#818cf8;flex-shrink:0;"></i>
                     ${displayName}
                 </div>
-                ${balanceText ? `<div style="font-size: 0.7rem; color: var(--accent-red); margin-top: 2px;">${balanceText}</div>` : ''}
+                ${`<div style="font-size: 0.7rem; color: ${balanceColor}; margin-top: 2px;">${balanceText}</div>`}
             </div>
         </label>
         <div style="width: 120px; flex-shrink: 0;">
@@ -2534,6 +2973,24 @@ function updateMultiPayTotals() {
 }
 
 async function submitMultiPay() {
+    const dateInput = document.getElementById('mp-date');
+    const paymentDateVal = dateInput ? dateInput.value : '';
+    if (!paymentDateVal) {
+        alert('Por favor, informe a data do pagamento.');
+        return;
+    }
+    const paymentDate = new Date(paymentDateVal + 'T12:00:00');
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const checkDate = new Date(paymentDate);
+    checkDate.setHours(0, 0, 0, 0);
+
+    if (checkDate < today) {
+        alert('⚠️ Não é permitido registrar pagamento de fatura com data retroativa.');
+        return;
+    }
+
     const rows = document.querySelectorAll('#mp-card-list .mp-card-row');
     const payments = [];
 
@@ -2570,7 +3027,7 @@ async function submitMultiPay() {
             let desc = 'Pagamento de Fatura';
             if (p.cardName) desc += ` [Conta: ${p.cardName}]`;
             return {
-                date: new Date().toISOString(),
+                date: paymentDate.toISOString(),
                 description: desc,
                 amount: p.amount,
                 type: 'expense',
@@ -2918,6 +3375,22 @@ function setupTransactionForm() {
             const totalAmount = parseFloat(amountInput.value);
             let baseDescription = document.getElementById('t-desc').value;
 
+            if (category === 'Pagamento de Fatura') {
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                
+                const selectedDate = new Date(baseDateVal + 'T12:00:00');
+                selectedDate.setHours(0, 0, 0, 0);
+                
+                if (selectedDate < today) {
+                    alert('⚠️ Não é permitido registrar pagamento de fatura com data retroativa.');
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalHtml;
+                    lucide.createIcons();
+                    return;
+                }
+            }
+
             // Ajusta para usar hora local correta
             const baseDate = baseDateVal ? new Date(baseDateVal + 'T12:00:00') : new Date();
 
@@ -2927,9 +3400,10 @@ function setupTransactionForm() {
                     extraBadges += ' [VA]';
                 }
             } else if (paymentMethod === 'cartao') {
+                extraBadges += ' [cartão]';
                 const cardName = document.getElementById('t-card-name').value;
                 if (cardName) {
-                    extraBadges += ` [cartão] [conta: ${cardName}]`;
+                    extraBadges += ` [conta: ${cardName}]`;
                 }
             } else if (paymentMethod === 'conta') {
                 const accountName = document.getElementById('t-account-name').value;
@@ -3025,11 +3499,12 @@ function setupGoalForm() {
         } else {
             const name = document.getElementById('g-dream-name').value;
             const tgt = document.getElementById('g-dream-target').value;
+            const img = document.getElementById('g-dream-image').value || '';
             if(!name || !tgt) {
                 alert('Preencha o nome do sonho e o valor necessário.');
                 return;
             }
-            await db.addSavingsGoal(name, tgt);
+            await db.addSavingsGoal(name, tgt, img);
         }
 
         form.reset();
@@ -3284,7 +3759,8 @@ function renderMultipleGoals(txsMonth, totalSavings, masterConfig) {
     const catGoals = masterConfig.categoryGoals || {};
     const savingsGoals = masterConfig.savingsGoals || [];
     
-    let html = '';
+    let limitsHtml = '';
+    let dreamsHtml = '';
     let goalIndex = 0;
     
     // ── Limites de Categoria ──────────────────────────────────────────────
@@ -3305,7 +3781,7 @@ function renderMultipleGoals(txsMonth, totalSavings, masterConfig) {
         const delayMs = goalIndex * 80;
         goalIndex++;
 
-        html += `
+        limitsHtml += `
         <div class="goal-item" style="animation-delay:${delayMs}ms">
             <div class="goal-item-header">
                 <div class="goal-item-title"><i data-lucide="target"></i> ${cat}</div>
@@ -3339,46 +3815,76 @@ function renderMultipleGoals(txsMonth, totalSavings, masterConfig) {
         const delayMs = goalIndex * 80;
         goalIndex++;
 
-        // Estimativa de meses para completar (se depositar mesmo ritmo)
-        const avgMonthly = deposited > 0 ? deposited : 0; // assume mesmo valor cada mês
         let etaText = '';
-        if (!isComplete && avgMonthly > 0) {
-            // sem histórico de ritmo mensal, apenas mostra o restante
-            etaText = `Faltam <strong>${formatCurrency(remaining)}</strong> para completar`;
+        if (!isComplete && deposited > 0) {
+            etaText = `Faltam <strong>${formatCurrency(remaining)}</strong>`;
         } else if (isComplete) {
-            etaText = '🎉 Meta concluída!';
+            etaText = '🎉 Concluído!';
         } else {
             etaText = `Faltam <strong>${formatCurrency(remaining)}</strong>`;
         }
 
-        html += `
-        <div class="goal-item dream-goal" style="animation-delay:${delayMs}ms">
-            <div class="goal-item-header">
-                <div class="goal-item-title"><i data-lucide="star"></i> ${dream.name}</div>
-                <div class="goal-item-status">
-                    <span class="goal-stat">💰 <strong>${formatCurrency(deposited)}</strong> guardados</span>
+        // Determina imagem do sonho baseada na URL cadastrada ou palavras-chave
+        let dreamImage = dream.image || '';
+        if (!dreamImage) {
+            const nameLower = (dream.name || '').toLowerCase();
+            if (nameLower.includes('carro') || nameLower.includes('veiculo') || nameLower.includes('auto')) {
+                dreamImage = 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&auto=format&fit=crop&q=80';
+            } else if (nameLower.includes('moto')) {
+                dreamImage = 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?w=600&auto=format&fit=crop&q=80';
+            } else if (nameLower.includes('viagem') || nameLower.includes('ferias') || nameLower.includes('férias') || nameLower.includes('praia') || nameLower.includes('viajar') || nameLower.includes('europa') || nameLower.includes('voo') || nameLower.includes('hotel')) {
+                dreamImage = 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80';
+            } else if (nameLower.includes('casa') || nameLower.includes('apartamento') || nameLower.includes('apto') || nameLower.includes('lar') || nameLower.includes('reforma') || nameLower.includes('construir') || nameLower.includes('móvel')) {
+                dreamImage = 'https://images.unsplash.com/photo-1570129477492-45c003edd2be?w=600&auto=format&fit=crop&q=80';
+            } else if (nameLower.includes('casamento') || nameLower.includes('festa') || nameLower.includes('noivado')) {
+                dreamImage = 'https://images.unsplash.com/photo-1519741497674-611481863552?w=600&auto=format&fit=crop&q=80';
+            } else if (nameLower.includes('computador') || nameLower.includes('notebook') || nameLower.includes('macbook') || nameLower.includes('pc') || nameLower.includes('celular') || nameLower.includes('iphone') || nameLower.includes('ipad') || nameLower.includes('tablet')) {
+                dreamImage = 'https://images.unsplash.com/photo-1496181130204-755241544e35?w=600&auto=format&fit=crop&q=80';
+            } else {
+                dreamImage = 'https://images.unsplash.com/photo-1579621970563-ebec7560ff3e?w=600&auto=format&fit=crop&q=80'; // Default coins/finance theme
+            }
+        }
+
+        dreamsHtml += `
+        <div class="dream-card" style="animation-delay:${delayMs}ms; background-image: linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.85) 100%), url('${dreamImage}');">
+            <div class="dream-card-header">
+                <div class="dream-card-title"><i data-lucide="star" style="width:16px;height:16px;color:#a855f7;display:inline-block;margin-right:4px;"></i> ${dream.name}</div>
+                <button class="dream-delete-btn" data-delete-dream="${dream.id}" title="Excluir Sonho"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>
+            </div>
+            <div class="dream-card-body">
+                <div class="dream-card-progress-text">
+                    <span class="dream-card-saved">💰 <strong>${formatCurrency(deposited)}</strong> guardados</span>
+                    <span class="dream-card-pct">${safePct.toFixed(0)}%</span>
                 </div>
-            </div>
-            <div class="goal-progress-bar">
-                <div class="goal-progress-fill dream" style="width:${safePct.toFixed(1)}%;transition:width 1.2s cubic-bezier(0.16,1,0.3,1)"></div>
-            </div>
-            <div class="goal-meta-row">
-                <span class="goal-pct-badge dream">${safePct.toFixed(0)}% ${isComplete ? '✅' : 'concluído'}</span>
-                <span class="goal-remaining">${etaText} de ${formatCurrency(target)}</span>
-            </div>
-            <div class="goal-item-actions">
-                <button data-delete-dream="${dream.id}"><i data-lucide="trash-2"></i></button>
+                <div class="dream-progress-bar">
+                    <div class="dream-progress-fill" style="width:${safePct.toFixed(1)}%; transition: width 1.2s cubic-bezier(0.16,1,0.3,1)"></div>
+                </div>
+                <div class="dream-card-footer">
+                    <span>${etaText} de <strong>${formatCurrency(target)}</strong></span>
+                </div>
             </div>
         </div>`;
     }
 
-    if (!html) {
+    let finalHtml = '';
+    if (limitsHtml) {
+        finalHtml += `
+        <div style="margin-bottom: 0.5rem; font-weight: 700; font-size: 0.95rem; color: var(--text-secondary); display:flex; align-items:center; gap:0.4rem;"><i data-lucide="target" style="width:16px;height:16px;"></i> Limites de Categoria</div>
+        <div class="goals-container" style="margin-bottom: 1.5rem;">${limitsHtml}</div>`;
+    }
+    if (dreamsHtml) {
+        finalHtml += `
+        <div style="margin-top: 1rem; margin-bottom: 0.5rem; font-weight: 700; font-size: 0.95rem; color: var(--text-secondary); display:flex; align-items:center; gap:0.4rem;"><i data-lucide="sparkles" style="width:16px;height:16px;color:#a855f7;"></i> Nossos Sonhos</div>
+        <div class="dreams-grid" style="margin-bottom: 1.5rem;">${dreamsHtml}</div>`;
+    }
+
+    if (!finalHtml) {
         container.innerHTML = '<p class="label" style="text-align:center;padding:1rem;">Nenhum objetivo definido.</p>';
     } else {
-        container.innerHTML = html;
+        container.innerHTML = finalHtml;
         // Animar barras de progresso após render
         requestAnimationFrame(() => {
-            container.querySelectorAll('.goal-progress-fill').forEach(bar => {
+            container.querySelectorAll('.goal-progress-fill, .dream-progress-fill').forEach(bar => {
                 const w = bar.style.width;
                 bar.style.width = '0%';
                 requestAnimationFrame(() => { bar.style.width = w; });
@@ -3386,6 +3892,131 @@ function renderMultipleGoals(txsMonth, totalSavings, masterConfig) {
         });
     }
     lucide.createIcons();
+}
+
+function updateWeeklySavingsAchievement(allTxs, masterConfig) {
+    const card = document.getElementById('weekly-achievement-card');
+    if (!card) return;
+
+    const weeklyGoal = masterConfig.weeklySavingsGoal || 0;
+    if (weeklyGoal <= 0) {
+        card.classList.add('hidden');
+        return;
+    }
+
+    card.classList.remove('hidden');
+
+    // Calcula início da semana atual (segunda-feira às 00:00:00 local)
+    const today = new Date();
+    const day = today.getDay();
+    const diffToMonday = today.getDate() - day + (day === 0 ? -6 : 1);
+    const startOfWeek = new Date(today.setDate(diffToMonday));
+    startOfWeek.setHours(0, 0, 0, 0);
+
+    const now = new Date();
+    const currentWeekTxs = allTxs.filter(t => {
+        const tDate = new Date(t.date);
+        return tDate >= startOfWeek && tDate <= now;
+    });
+
+    // Filtros de transação
+    const isVale = (t) => t.category === 'Vale Alimentação' || (t.description && t.description.includes(' [VA]'));
+    const cardNames = (masterConfig && masterConfig.cards || []).map(c => c.name.toLowerCase().trim());
+    const isCard = (t) => isCardTransaction(t, cardNames);
+
+
+    const weeklyIncome = currentWeekTxs
+        .filter(t => t.type === 'income' && t.category !== 'Pagamento de Fatura')
+        .reduce((sum, t) => sum + t.amount, 0);
+
+    const weeklyExpense = currentWeekTxs
+        .filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura')
+        .reduce((sum, t) => sum + t.amount, 0);
+
+    const weeklySaved = weeklyIncome - weeklyExpense;
+    const currentSaved = Math.max(weeklySaved, 0);
+    const pct = weeklyGoal > 0 ? (currentSaved / weeklyGoal) * 100 : 0;
+    const safePct = Math.min(pct, 100);
+
+    const bar = document.getElementById('weekly-achievement-bar');
+    const progressEl = document.getElementById('weekly-achievement-progress');
+    const savedAmountEl = document.getElementById('weekly-saved-amount');
+    const textEl = document.getElementById('weekly-achievement-text');
+    const badgeEl = document.getElementById('weekly-achievement-badge');
+
+    savedAmountEl.textContent = formatCurrency(currentSaved);
+    progressEl.textContent = `${safePct.toFixed(0)}%`;
+    bar.style.width = `${safePct}%`;
+
+    // Chave da semana para persistir notificação única
+    const weekYearKey = `${startOfWeek.getFullYear()}-W${getWeekNumber(startOfWeek)}`;
+
+    if (pct >= 100) {
+        card.style.background = 'linear-gradient(135deg, rgba(234, 179, 8, 0.2), rgba(245, 158, 11, 0.12))';
+        card.style.borderColor = 'rgba(234, 179, 8, 0.5)';
+        badgeEl.textContent = 'Meta Batida! 🏆';
+        badgeEl.style.background = 'rgba(234, 179, 8, 0.25)';
+        badgeEl.style.color = '#fef08a';
+        textEl.innerHTML = `<strong>Incrível!</strong> Vocês economizaram <strong>${formatCurrency(currentSaved)}</strong> esta semana e bateram a meta de <strong>${formatCurrency(weeklyGoal)}</strong>! 💖`;
+        
+        const notificationKey = 'notified_weekly_savings_' + weekYearKey;
+        if (!localStorage.getItem(notificationKey)) {
+            localStorage.setItem(notificationKey, 'true');
+            showCelebrationToast(currentSaved, weeklyGoal);
+        }
+    } else {
+        card.style.background = 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(129,140,248,0.04))';
+        card.style.borderColor = 'var(--border-glass)';
+        badgeEl.textContent = 'Falta pouco! 🌱';
+        badgeEl.style.background = 'rgba(99, 102, 241, 0.15)';
+        badgeEl.style.color = '#c7d2fe';
+        const remaining = weeklyGoal - currentSaved;
+        textEl.innerHTML = `Meta semanal de <strong>${formatCurrency(weeklyGoal)}</strong>. Faltam <strong>${formatCurrency(remaining)}</strong> para bater a meta!`;
+    }
+}
+
+function getWeekNumber(d) {
+    d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+    var yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
+    var weekNo = Math.ceil(( ( (d - yearStart) / 86400000) + 1)/7);
+    return weekNo;
+}
+
+function showCelebrationToast(saved, goal) {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay active';
+    overlay.style.zIndex = '9999';
+    overlay.style.display = 'flex';
+    overlay.style.alignItems = 'center';
+    overlay.style.justifyContent = 'center';
+    overlay.style.padding = '1.5rem';
+    overlay.style.background = 'rgba(2, 6, 23, 0.85)';
+    overlay.style.backdropFilter = 'blur(12px)';
+
+    overlay.innerHTML = `
+        <div class="glass-modal" style="max-width: 420px; width: 100%; border-radius: 28px; border: 1px solid rgba(234, 179, 8, 0.4); background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(2, 6, 23, 0.98)); padding: 2rem; text-align: center; box-shadow: 0 25px 50px -12px rgba(234, 179, 8, 0.25); transform: translateY(20px); transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);">
+            <div style="font-size: 4rem; margin-bottom: 1rem; display: inline-block;">🏆</div>
+            <h3 style="font-size: 1.5rem; font-weight: 800; margin-bottom: 0.5rem; background: linear-gradient(to right, #fef08a, #f59e0b); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Meta Batida!</h3>
+            <h4 style="font-size: 1.1rem; color: #fff; margin-bottom: 1rem; font-weight: 600;">Parabéns ao Casal! 💖</h4>
+            <p style="font-size: 0.95rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 1.5rem;">
+                Vocês economizaram <strong style="color: #fff; font-size: 1.1rem;">${formatCurrency(saved)}</strong> esta semana, superando a meta de <strong style="color: var(--accent-orange);">${formatCurrency(goal)}</strong>! Cada conquista aproxima vocês dos seus sonhos.
+            </p>
+            <button id="btn-celebrate-close" class="submit-btn" style="background: linear-gradient(135deg, #f59e0b, #eab308); border: none; box-shadow: 0 8px 25px rgba(245, 158, 11, 0.3);">Sensacional! 🚀</button>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+    
+    setTimeout(() => {
+        const modal = overlay.querySelector('.glass-modal');
+        if (modal) modal.style.transform = 'translateY(0)';
+    }, 10);
+
+    const closeBtn = overlay.querySelector('#btn-celebrate-close');
+    closeBtn.onclick = () => {
+        overlay.remove();
+    };
 }
 
 function updateDailyChart(txs, month, year) {
@@ -3569,10 +4200,56 @@ function guessCategory(desc) {
 }
 
 function isCardPayment(desc) {
-    const d = (desc || '').toLowerCase();
+    if (!desc) return false;
+    const d = desc.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (/juros|iof|multa|compra/i.test(d)) return false;
-    return /pagamento\s*(recebido|efetuado|de\s*fatura|da\s*fatura|fatura|cart[aã]o|do\s*cart[aã]o)|pagto\s*(fatura|cart[aã]o)|pgto\s*(fatura|cart[aã]o)/i.test(d);
+    if (/salario|provento|folha|honorarios|fornecedor|resgate|aplicacao|investimento/i.test(d)) return false;
+    
+    // Deve conter fatura ou cartao ou ser explicitamente um pagamento de cartao conhecido
+    const hasCardWord = /fatura|cartao|credit|c\.cred|nubank|itaucard|bradescard|visa|mastercard|elo|hipercard/i.test(d);
+    
+    if (hasCardWord) {
+        if (/pagamento|pagto|pgto|pag\b|liquidacao|recebido|efetuado|debito|credito|deb\.?aut/i.test(d)) {
+            return true;
+        }
+        if (/^(pagamento|pagto|pgto|pgto\.|pagto\.)\b/i.test(d.trim())) return true;
+    }
+    
+    return /pagamento\s*(recebido|efetuado|de\s*fatura|da\s*fatura|fatura|cartao|do\s*cartao)|pagto\s*(fatura|cartao)|pgto\s*(fatura|cartao)/i.test(d) ||
+           /pgto\.?\s*fatura|pagto\.?\s*fatura|pgto\.?\s*cartao|pagto\.?\s*cartao/i.test(d) ||
+           /credito\s*pagamento|pagamento\s*credito/i.test(d);
 }
+
+function isCardTransaction(t, cardNames = []) {
+    if (!t) return false;
+    const desc = t.description || '';
+    const lowerDesc = desc.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    
+    // Normalizar categoria
+    const categoryLower = (t.category || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const isCardCat = categoryLower.includes('cartao de credito');
+    
+    if (isCardCat || isCardPayment(desc) || lowerDesc.includes('[cartao]') || !!t.cardId || !!t.invoiceId) {
+        return true;
+    }
+    
+    const match = lowerDesc.match(/\[conta:\s*([^\]]+)\]/);
+    if (match) {
+        const accName = match[1].trim();
+        // Comparar com cartões registrados (normalizados e em minúsculas)
+        const normalizedCardNames = cardNames.map(name => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim());
+        if (normalizedCardNames.includes(accName)) {
+            return true;
+        }
+        
+        // Verificação robusta por palavras-chave de cartão no nome da conta/cartão
+        if (accName.includes('cartao') || accName.includes('credit') || accName.includes('nubank') || accName.includes('digio') || accName.includes('neon')) {
+            return true;
+        }
+    }
+    return false;
+}
+
 
 // Detecta padrão de parcelas: "01/12", "Parc 1/5", "1 de 12", "001/012"
 function detectInstallmentPattern(desc) {
@@ -3973,12 +4650,12 @@ function showImportPreview(items, futureCount) {
     }
 
     const tbody = document.getElementById('import-preview-body');
-    const catOptions = IMPORT_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
 
     tbody.innerHTML = items.map((item, idx) => {
         const dateStr = item.date.toLocaleDateString('pt-BR');
-        const amtClass = item.type === 'expense' ? 'import-amount-negative' : 'import-amount-positive';
-        const amtSign  = item.type === 'expense' ? '- ' : '+ ';
+        const isExpense = item.type === 'expense';
+        const amtClass = isExpense ? 'import-amount-negative' : 'import-amount-positive';
+        const amtSign  = isExpense ? '- ' : '+ ';
         const instBadge = item._installment
             ? (item._isFuture
                 ? `<span class="badge-future">Futura ${item._installment.current}/${item._installment.total}</span>`
@@ -3989,13 +4666,40 @@ function showImportPreview(items, futureCount) {
             `<option value="${c}" ${c === item.category ? 'selected' : ''}>${c}</option>`
         ).join('');
 
-        return `<tr class="${rowClass}" data-idx="${idx}">
-            <td><input type="checkbox" class="import-row-check" data-idx="${idx}" checked></td>
+        // Type toggle button
+        const typeBtn = isExpense
+            ? `<button class="import-type-toggle expense" data-idx="${idx}" title="Clique para mudar para Receita">
+                 <span class="type-icon">−</span> Despesa
+               </button>`
+            : `<button class="import-type-toggle income" data-idx="${idx}" title="Clique para mudar para Despesa">
+                 <span class="type-icon">+</span> Receita
+               </button>`;
+
+        const isCredit = document.getElementById('import-is-credit-card')?.checked;
+        const isCardPmt = item._isCardPayment;
+        const isChecked = item.checked !== false && !(isCredit && isCardPmt);
+        item.checked = isChecked; // sync back to data object
+
+        let rowStyle = '';
+        let rowTitle = '';
+        if (isCredit && isCardPmt) {
+            rowStyle = 'style="opacity: 0.5;"';
+            rowTitle = 'title="Pagamentos de fatura são ignorados ao importar fatura de cartão para evitar duplicidade."';
+        }
+
+        return `<tr class="${rowClass}" data-idx="${idx}" ${rowStyle} ${rowTitle}>
+            <td><input type="checkbox" class="import-row-check" data-idx="${idx}" ${isChecked ? 'checked' : ''}></td>
+            <td>${typeBtn}</td>
             <td style="white-space:nowrap">${dateStr}</td>
-            <td style="max-width:200px;word-break:break-word">${item.description} ${instBadge}</td>
-            <td class="${amtClass}" style="white-space:nowrap">${amtSign}${formatCurrency(item.amount)}</td>
+            <td style="max-width:180px;word-break:break-word">${item.description} ${instBadge}</td>
+            <td class="${amtClass}" style="white-space:nowrap" id="import-amt-${idx}">${amtSign}${formatCurrency(item.amount)}</td>
             <td>${item._installment ? `${item._installment.current}/${item._installment.total}` : '—'}</td>
             <td><select class="import-cat-select" data-idx="${idx}">${selectedCats}</select></td>
+            <td>
+                <button class="import-row-delete-btn" data-idx="${idx}" title="Excluir do preview">
+                    <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+                </button>
+            </td>
         </tr>`;
     }).join('');
 
@@ -4003,8 +4707,54 @@ function showImportPreview(items, futureCount) {
 
     // Checkbox "marcar todos"
     document.getElementById('import-check-all').onchange = (e) => {
-        document.querySelectorAll('.import-row-check').forEach(cb => cb.checked = e.target.checked);
+        document.querySelectorAll('.import-row-check').forEach(cb => {
+            cb.checked = e.target.checked;
+            const idx = parseInt(cb.dataset.idx);
+            _parsedImportItems[idx].checked = e.target.checked;
+        });
     };
+
+    // Monitora clicks em checkboxes individuais para salvar no array
+    document.querySelectorAll('.import-row-check').forEach(cb => {
+        cb.onchange = (e) => {
+            const idx = parseInt(cb.dataset.idx);
+            _parsedImportItems[idx].checked = cb.checked;
+        };
+    });
+
+    // Clique para excluir linha
+    document.querySelectorAll('.import-row-delete-btn').forEach(btn => {
+        btn.onclick = () => {
+            const idx = parseInt(btn.dataset.idx);
+            _parsedImportItems.splice(idx, 1);
+            const futureCount = _parsedImportItems.filter(i => i._isFuture).length;
+            showImportPreview(_parsedImportItems, futureCount);
+        };
+    });
+
+    // Toggle de tipo por linha (+/-)
+    document.querySelectorAll('.import-type-toggle').forEach(btn => {
+        btn.onclick = () => {
+            const idx = parseInt(btn.dataset.idx);
+            const item = _parsedImportItems[idx];
+            item.type = item.type === 'expense' ? 'income' : 'expense';
+
+            // Atualiza o botão visualmente
+            const isNowExpense = item.type === 'expense';
+            btn.className = `import-type-toggle ${item.type}`;
+            btn.title = isNowExpense ? 'Clique para mudar para Receita' : 'Clique para mudar para Despesa';
+            btn.innerHTML = isNowExpense
+                ? `<span class="type-icon">−</span> Despesa`
+                : `<span class="type-icon">+</span> Receita`;
+
+            // Atualiza a célula de valor
+            const amtCell = document.getElementById(`import-amt-${idx}`);
+            if (amtCell) {
+                amtCell.className = isNowExpense ? 'import-amount-negative' : 'import-amount-positive';
+                amtCell.textContent = (isNowExpense ? '- ' : '+ ') + formatCurrency(item.amount);
+            }
+        };
+    });
 
     // Atualiza categoria no item quando muda o select
     document.querySelectorAll('.import-cat-select').forEach(sel => {
@@ -4062,7 +4812,27 @@ async function confirmImport() {
         for (const item of selected) {
             const dateStr = item.date instanceof Date ? item.date.toISOString() : item.date;
             const cs = txChecksum(dateStr, item.description, item.amount);
-            if (existingChecksums.has(cs)) {
+            
+            let isDuplicate = existingChecksums.has(cs);
+            
+            // Especial para Pagamento de Fatura (evitar duplicado manual vs importado)
+            if (!isDuplicate && item._isCardPayment) {
+                const itemDate = new Date(item.date);
+                const isDupPayment = existingTxs.some(t => {
+                    if (t.category !== 'Pagamento de Fatura') return false;
+                    // Mesmo valor (tolerância de R$ 0.01)
+                    if (Math.abs(t.amount - item.amount) > 0.01) return false;
+                    // Diferença de datas menor ou igual a 5 dias
+                    const tDate = new Date(t.date);
+                    const diffDays = Math.abs(tDate - itemDate) / (1000 * 60 * 60 * 24);
+                    return diffDays <= 5;
+                });
+                if (isDupPayment) {
+                    isDuplicate = true;
+                }
+            }
+            
+            if (isDuplicate) {
                 duplicateCount.push(item.description);
             } else {
                 newSelected.push(item);
@@ -4105,26 +4875,69 @@ async function confirmImport() {
         accountName = cardSelectVal;
     }
     const accountTag = accountName ? ` [Conta: ${accountName}]` : '';
-    const isCreditCard = document.getElementById('import-is-credit-card').checked;
+    
+    // Auto-detect if selected account is a credit card from option attribute, or if checkbox is checked
+    const selectedOption = cardSelect ? cardSelect.selectedOptions[0] : null;
+    const isCreditCard = document.getElementById('import-is-credit-card').checked || (selectedOption && selectedOption.dataset.isCard === 'true');
     const cardTag = isCreditCard ? ' [Cartão]' : '';
 
     try {
+        const masterConfig = await db.getMaster();
+        const cardNames = (masterConfig && masterConfig.cards || []).map(c => c.name);
+
         // Adjust card payment amounts to ensure correct sign and type
-        const adjusted = finalSelected.map(item => {
-            if (item._isCardPayment) {
-                const amt = Math.abs(item.amount);
-                return { ...item, amount: amt, type: 'expense' };
-            }
-            return item;
-        });
+        let adjusted = finalSelected;
+        if (isCreditCard) {
+            // Ignora pagamento de fatura se estiver importando fatura do cartão
+            adjusted = adjusted.filter(item => !item._isCardPayment);
+        } else {
+            adjusted = adjusted.map(item => {
+                if (item._isCardPayment) {
+                    const amt = Math.abs(item.amount);
+                    return { ...item, amount: amt, type: 'expense', category: 'Pagamento de Fatura' };
+                }
+                return item;
+            });
+        }
         // Monta a lista de transações com o batch ID e conta
-        const items = adjusted.map(item => ({
-            date:        item.date instanceof Date ? item.date.toISOString() : item.date,
-            description: `${item.description}${accountTag}${cardTag} [IMP:${importBatchId}]`,
-            amount:      item.amount,
-            type:        item.type,
-            category:    item.category,
-        }));
+        const items = adjusted.map(item => {
+            // Se o usuário marcou como cartão de crédito, garantir categoria correta
+            // para que isCardTransaction exclua do saldo em dinheiro
+            let category = item.category;
+            if (isCreditCard && !item._isCardPayment) {
+                category = 'Cartão de Crédito';
+            }
+
+            // Auto-detectar conta/cartão para pagamento de fatura se veio de conta corrente
+            let itemAccountTag = accountTag;
+            let itemCardTag = cardTag;
+            if (!isCreditCard && item._isCardPayment) {
+                let detectedCard = '';
+                const lowerDesc = item.description.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                for (const card of cardNames) {
+                    const normalizedCard = card.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    if (lowerDesc.includes(normalizedCard)) {
+                        detectedCard = card;
+                        break;
+                    }
+                }
+                if (!detectedCard && cardNames.length === 1) {
+                    detectedCard = cardNames[0];
+                }
+                if (detectedCard) {
+                    itemAccountTag = ` [Conta: ${detectedCard}]`;
+                    itemCardTag = ' [Cartão]';
+                }
+            }
+
+            return {
+                date:        item.date instanceof Date ? item.date.toISOString() : item.date,
+                description: `${item.description}${itemAccountTag}${itemCardTag} [IMP:${importBatchId}]`,
+                amount:      item.amount,
+                type:        item.type,
+                category,
+            };
+        });
 
         // Insert em lote — uma única chamada ao Supabase
         const { savedCount, errorCount, errorMsg } = await db.addTransactionBatch(items);
@@ -4243,8 +5056,34 @@ function setupImportBtn() {
                     // Let user decide
                 } else {
                     isCreditCard.checked = isCard;
+                    isCreditCard.dispatchEvent(new Event('change'));
                 }
             }
+        };
+    }
+
+    const isCreditCardCheck = document.getElementById('import-is-credit-card');
+    if (isCreditCardCheck) {
+        isCreditCardCheck.onchange = () => {
+            const isCredit = isCreditCardCheck.checked;
+            document.querySelectorAll('.import-row-check').forEach(cb => {
+                const idx = parseInt(cb.dataset.idx);
+                const item = _parsedImportItems[idx];
+                if (item && item._isCardPayment) {
+                    cb.checked = !isCredit;
+                    item.checked = !isCredit;
+                    const row = cb.closest('tr');
+                    if (row) {
+                        if (isCredit) {
+                            row.style.opacity = '0.5';
+                            row.title = "Pagamentos de fatura são ignorados ao importar fatura de cartão para evitar duplicidade.";
+                        } else {
+                            row.style.opacity = '1';
+                            row.title = "";
+                        }
+                    }
+                }
+            });
         };
     }
 
@@ -4719,7 +5558,8 @@ function setupAIChat() {
             });
 
             const isValeT = t => t.category === 'Vale Alimentação' || (t.description && t.description.includes(' [VA]'));
-            const isCardT = t => t.category === 'Cartão de Crédito' || (t.description && t.description.toLowerCase().includes('[cartão]'));
+            const cardNames = (master && master.cards || []).map(c => c.name.toLowerCase().trim());
+            const isCardT = t => isCardTransaction(t, cardNames);
             const isExcl  = t => t.category !== 'Pagamento de Fatura' && isCardT(t);
 
             const cashInc = txs.filter(t => !isValeT(t) && !isExcl(t) && t.type === 'income' && t.category !== 'Pagamento de Fatura').reduce((s,t)=>s+t.amount,0);
@@ -4752,8 +5592,8 @@ function setupAIChat() {
             const topCategories = Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
 
             // Card-level breakdown for AI context
-            const cardNames = (master.cards || []).map(c => c.name);
-            const cardBreakdown = cardNames.map(name => {
+            const cardDisplayNames = (master.cards || []).map(c => c.name);
+            const cardBreakdown = cardDisplayNames.map(name => {
                 const cTxs = accumAllTxs.filter(t => {
                     const m2 = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
                     return m2 && m2[1].trim().toLowerCase() === name.toLowerCase();
@@ -4761,7 +5601,7 @@ function setupAIChat() {
                 const exp = cTxs.filter(t=>t.type==='expense'&&t.category!=='Pagamento de Fatura').reduce((s,t)=>s+t.amount,0);
                 const pay = cTxs.filter(t=>t.category==='Pagamento de Fatura'||t.type==='income').reduce((s,t)=>s+t.amount,0);
                 return { name, owes: Math.max(0, exp - pay) };
-            }).filter(c => c.owes > 0 || cardNames.length <= 3);
+            }).filter(c => c.owes > 0 || cardDisplayNames.length <= 3);
 
             const monthNames = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 

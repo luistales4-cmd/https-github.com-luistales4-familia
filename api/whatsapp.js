@@ -9,6 +9,39 @@ const CATEGORIES = {
   income: ['Salário', 'Vale Alimentação', 'Resgate de Investimento', 'Outros']
 };
 
+// ---- Detecção robusta de transação de cartão (igual à lógica do app.js) ----
+function isCardPaymentWA(desc) {
+  const d = (desc || '').toLowerCase();
+  if (/juros|iof|multa|compra/i.test(d)) return false;
+  return /pagamento\s*(recebido|efetuado|de\s*fatura|da\s*fatura|fatura|cart[aã]o|do\s*cart[aã]o)|pagto\s*(fatura|cart[aã]o)|pgto\s*(fatura|cart[aã]o)/i.test(d);
+}
+
+function isCardTransactionWA(t, cardNames = []) {
+  if (!t) return false;
+  const desc = t.description || '';
+  const lowerDesc = desc.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const categoryLower = (t.category || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  if (
+    categoryLower.includes('cartao de credito') ||
+    isCardPaymentWA(desc) ||
+    lowerDesc.includes('[cartao]') ||
+    !!t.cardId ||
+    !!t.invoiceId
+  ) return true;
+
+  const match = lowerDesc.match(/\[conta:\s*([^\]]+)\]/);
+  if (match) {
+    const accName = match[1].trim();
+    const normalizedCardNames = cardNames.map(n =>
+      n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
+    );
+    if (normalizedCardNames.includes(accName)) return true;
+    if (accName.includes('cartao') || accName.includes('credit') || accName.includes('nubank') || accName.includes('digio') || accName.includes('neon')) return true;
+  }
+  return false;
+}
+
 // Helper: resolve the correct phone number format via Z-API
 async function resolveZapiPhone(phone, gatewayUrl, clientToken) {
   try {
@@ -509,8 +542,9 @@ Importante: Responda APENAS o objeto JSON e nada mais.`;
         return d.getMonth() === Number(targetMonth) && d.getFullYear() === Number(targetYear);
       });
 
+      const registeredCardNames = (familyConfig.cards || []).map(c => c.name.toLowerCase().trim());
       const isVale = (t) => t.category === 'Vale Alimentação' || (t.description && t.description.includes(' [VA]'));
-      const isCard = (t) => t.category === 'Cartão de Crédito' || (t.description && t.description.toLowerCase().includes('[conta:'));
+      const isCard = (t) => isCardTransactionWA(t, registeredCardNames);
 
       const isExcludedFromCash = (t) => {
         if (t.category === 'Pagamento de Fatura') return false;
