@@ -1,8 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://vjvhinydbyajkescfhrr.supabase.co';
-const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_HUGb3VFvEiZm73vNfLS-5Q_5fzzOXqF';
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
+const supabaseUrl = process.env.VITE_SUPABASE_URL;
+const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  console.error('Supabase URL or Key not configured in environment variables.');
+}
+
+const supabase = createClient(supabaseUrl, supabaseKey);
 
 const CATEGORIES = {
   expense: ['Moradia', 'Alimentação', 'Transporte', 'Saúde', 'Lazer', 'Água', 'Luz', 'Telefone', 'Cartão de Crédito', 'Pagamento de Fatura', 'Investimento/Poupança', 'Outros'],

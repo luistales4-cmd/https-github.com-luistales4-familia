@@ -17,8 +17,68 @@ async function hashPassword(password) {
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+function withTimeout(promise, ms, actionName) {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            const errorMsg = `A operação "${actionName}" demorou muito para responder (limite de ${ms/1000}s excedido). Verifique sua conexão de internet.`;
+            if (window.addDebugLog) window.addDebugLog(`[withTimeout] REJEITADO: ${errorMsg}`);
+            reject(new Error(errorMsg));
+        }, ms);
+        promise
+            .then(res => {
+                clearTimeout(timer);
+                resolve(res);
+            })
+            .catch(err => {
+                clearTimeout(timer);
+                reject(err);
+            });
+    });
+}
+
+// Token para ações administrativas (injetado pelo Vite via variável de ambiente)
+const _API_SECRET = (typeof import.meta !== 'undefined' && import.meta.env)
+    ? (import.meta.env.VITE_API_SECRET_TOKEN || '')
+    : '';
+
 async function callApi(action, data = null) {
-    return await fallbackToSupabaseClient(action, data);
+    if (window.addDebugLog) window.addDebugLog(`[callApi] Iniciando ação: "${action}"`);
+    const apiPromise = (async () => {
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 7000); // 7 seconds timeout for serverless fetch
+            
+            if (window.addDebugLog) window.addDebugLog(`[callApi] Fazendo fetch para /api/db para "${action}"...`);
+            const reqHeaders = { 'Content-Type': 'application/json' };
+            if (_API_SECRET) reqHeaders['X-Api-Token'] = _API_SECRET;
+            const response = await fetch('/api/db', {
+                method: 'POST',
+                headers: reqHeaders,
+                body: JSON.stringify({ action, data }),
+                signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            
+            if (window.addDebugLog) window.addDebugLog(`[callApi] Resposta do fetch de /api/db recebida. Status: ${response.status}`);
+            if (!response.ok) {
+                const errText = await response.text();
+                throw new Error(`Server returned status ${response.status}: ${errText}`);
+            }
+            return await response.json();
+        } catch (e) {
+            const errorMsg = e ? (e.message || String(e)) : 'Erro de rede';
+            if (window.addDebugLog) window.addDebugLog(`[callApi] Falha na API serverless para "${action}". Erro: ${errorMsg}. Caindo no fallback para Supabase direto...`);
+            console.warn(`[callApi] Serverless API call failed for action "${action}". Falling back to direct Supabase client. Error:`, e);
+            
+            if (window.addDebugLog) window.addDebugLog(`[callApi] Chamando fallbackToSupabaseClient para "${action}"...`);
+            const fallbackResult = await fallbackToSupabaseClient(action, data);
+            if (window.addDebugLog) window.addDebugLog(`[callApi] fallbackToSupabaseClient concluída com sucesso para "${action}"!`);
+            return fallbackResult;
+        }
+    })();
+
+    // Global timeout of 12 seconds
+    return await withTimeout(apiPromise, 12000, action);
 }
 
 async function fallbackToSupabaseClient(action, data) {
@@ -72,7 +132,9 @@ async function fallbackToSupabaseClient(action, data) {
     }
 
     if (action === 'getFamily') {
-        const key = `family_${data.familyId.toLowerCase().trim()}`;
+        const familyId = data && data.familyId ? String(data.familyId).toLowerCase().trim() : '';
+        if (!familyId) return { value: null };
+        const key = `family_${familyId}`;
         const { data: result, error } = await supabase
             .from('master_config')
             .select('value')
@@ -86,7 +148,9 @@ async function fallbackToSupabaseClient(action, data) {
     }
 
     if (action === 'saveFamily') {
-        const key = `family_${data.familyId.toLowerCase().trim()}`;
+        const familyId = data && data.familyId ? String(data.familyId).toLowerCase().trim() : '';
+        if (!familyId) throw new Error('familyId is required');
+        const key = `family_${familyId}`;
         const { error } = await supabase
             .from('master_config')
             .upsert({ key, value: data.value });
@@ -667,31 +731,48 @@ export const db = {
         const familyId = customFamilyId || (session ? session.familyId : null);
         if (!familyId) return [];
 
-        const familyResult = await callApi('getFamily', { familyId });
-        if (familyResult && familyResult.value) {
-            const family = familyResult.value;
-            const members = [];
-            for (const email of (family.authorizedEmails || [])) {
-                const u = await callApi('getUser', { email });
-                if (u && u.value) {
-                    members.push({
-                        name: u.value.name,
-                        email: u.value.email,
-                        role: u.value.role,
-                        status: u.value.status
-                    });
-                } else {
-                    members.push({
-                        name: 'Convidado (Pendente)',
-                        email: email,
-                        role: 'member',
-                        status: 'pending'
-                    });
+        try {
+            const familyResult = await callApi('getFamily', { familyId });
+            if (familyResult && familyResult.value) {
+                const family = familyResult.value;
+                const members = [];
+                for (const email of (family.authorizedEmails || [])) {
+                    try {
+                        const u = await callApi('getUser', { email });
+                        if (u && u.value) {
+                            members.push({
+                                name: u.value.name,
+                                email: u.value.email,
+                                role: u.value.role,
+                                status: u.value.status
+                            });
+                        } else {
+                            members.push({
+                                name: 'Convidado (Pendente)',
+                                email: email,
+                                role: 'member',
+                                status: 'pending'
+                            });
+                        }
+                    } catch (err) {
+                        console.error('Error fetching member details offline:', email, err);
+                        members.push({
+                            name: 'Convidado (Pendente)',
+                            email: email,
+                            role: 'member',
+                            status: 'pending'
+                        });
+                    }
                 }
+                localStorage.setItem('fam_members', JSON.stringify(members));
+                return members;
             }
-            return members;
+            return [];
+        } catch (error) {
+            console.error('Error fetching family members, falling back to local cache:', error);
+            const cached = localStorage.getItem('fam_members');
+            return cached ? JSON.parse(cached) : [];
         }
-        return [];
     },
 
     async removeAuthorizedEmail(email) {
@@ -780,6 +861,48 @@ export const db = {
             await callApi('deleteKey', { key: `user_${u.email}` });
         }
         return true;
+    },
+
+    async getFamily(familyId) {
+        const result = await callApi('getFamily', { familyId });
+        if (result && result.value) {
+            return {
+                familyId: familyId,
+                ...result.value
+            };
+        }
+        return null;
+    },
+
+    async signContract(familyId, name, cpf, ip, contractText) {
+        if (window.addDebugLog) window.addDebugLog(`[signContract] Iniciando para ${familyId}`);
+        const result = await callApi('getFamily', { familyId });
+        if (window.addDebugLog) window.addDebugLog(`[signContract] getFamily completado. Encontrou registro: ${!!(result && result.value)}`);
+        
+        if (result && result.value) {
+            const family = result.value;
+            family.contractSigned = true;
+            family.contractSignedAt = new Date().toISOString();
+            family.contractIp = ip;
+            family.contractName = name;
+            family.contractCpf = cpf;
+            family.contractValue = 19.90;
+            family.contractText = contractText;
+            
+            if (window.addDebugLog) window.addDebugLog('[signContract] Chamando saveFamily no banco...');
+            // Salvar no banco
+            await callApi('saveFamily', { familyId, value: family });
+            if (window.addDebugLog) window.addDebugLog('[signContract] saveFamily concluída!');
+            
+            // Atualizar cache se for a família atual logada
+            const session = this.getSession();
+            if (session && session.familyId && familyId && session.familyId.toLowerCase() === familyId.toLowerCase()) {
+                _cachedMaster = { ..._cachedMaster, ...family };
+                localStorage.setItem('fam_master', JSON.stringify(_cachedMaster));
+            }
+            return { ok: true };
+        }
+        return { ok: false, msg: 'Família não cadastrada no sistema.' };
     },
 
     async getAllUsers() {
@@ -915,32 +1038,100 @@ export const db = {
         return false;
     },
 
+    getPendingActions() {
+        const pending = localStorage.getItem('fam_pending_actions');
+        return pending ? JSON.parse(pending) : [];
+    },
+
+    addPendingAction(action, data) {
+        const pending = this.getPendingActions();
+        pending.push({ action, data, timestamp: Date.now() });
+        localStorage.setItem('fam_pending_actions', JSON.stringify(pending));
+    },
+
+    async syncPendingActions() {
+        const pending = this.getPendingActions();
+        if (pending.length === 0) return;
+
+        console.log(`[Sync] Sincronizando ${pending.length} ações pendentes...`);
+        const queue = [...pending];
+        const remaining = [];
+
+        for (const item of queue) {
+            try {
+                if (item.action === 'addTransaction') {
+                    await callApi('addTransaction', item.data);
+                } else if (item.action === 'addTransactionBatch') {
+                    await callApi('addTransactionBatch', item.data);
+                } else if (item.action === 'deleteTransaction') {
+                    await callApi('deleteTransaction', item.data);
+                }
+            } catch (err) {
+                console.error(`[Sync] Falha ao sincronizar item:`, item, err);
+                remaining.push(item);
+            }
+        }
+
+        localStorage.setItem('fam_pending_actions', JSON.stringify(remaining));
+        _cachedTxs = null;
+    },
+
     // ---- TRANSACTIONS ----
     async getTransactions(forceRefresh = false) {
         if (_cachedTxs && !forceRefresh) {
             return _cachedTxs;
         }
+
+        if (navigator.onLine) {
+            try {
+                await this.syncPendingActions();
+            } catch (e) {
+                console.warn('Falha ao sincronizar fila offline antes de buscar transações:', e);
+            }
+        }
+
         const session = this.getSession();
         const family_email = session ? session.familyId : '';
+        
+        // Cache key is scoped per family to prevent data leaks between families on shared devices
+        const _txCacheKey = `fam_transactions_${family_email || 'default'}`;
+        let rawTxs = null;
         try {
-            const rawTxs = await callApi('getTransactions', { family_email });
-            _cachedTxs = rawTxs.map(t => {
-                let desc = t.description;
-                let cardId = null;
-                let invoiceId = null;
-                const match = desc.match(/^\[C:([^\|]+)\|I:([^\]]+)\]\s*(.*)$/);
-                if (match) {
-                    cardId = match[1];
-                    invoiceId = match[2];
-                    desc = match[3];
-                }
-                return { ...t, description: desc, cardId, invoiceId };
-            });
-            return _cachedTxs;
+            rawTxs = await callApi('getTransactions', { family_email });
+            localStorage.setItem(_txCacheKey, JSON.stringify(rawTxs));
         } catch (error) {
-            console.error('Error fetching transactions:', error);
-            return [];
+            console.error('Error fetching transactions, falling back to local cache:', error);
+            const cached = localStorage.getItem(_txCacheKey);
+            rawTxs = cached ? JSON.parse(cached) : [];
         }
+
+        let txs = (rawTxs || []).map(t => {
+            let desc = t.description;
+            let cardId = null;
+            let invoiceId = null;
+            const match = desc.match(/^\[C:([^\|]+)\|I:([^\]]+)\]\s*(.*)$/);
+            if (match) {
+                cardId = match[1];
+                invoiceId = match[2];
+                desc = match[3];
+            }
+            return { ...t, description: desc, cardId, invoiceId };
+        });
+
+        const pending = this.getPendingActions();
+        if (pending.length > 0) {
+            let adds = pending.filter(p => p.action === 'addTransaction').map(p => p.data);
+            pending.filter(p => p.action === 'addTransactionBatch').forEach(p => {
+                adds = [...adds, ...p.data];
+            });
+            const deletes = pending.filter(p => p.action === 'deleteTransaction').map(p => p.data.id);
+
+            txs = [...adds, ...txs];
+            txs = txs.filter(t => !deletes.includes(t.id));
+        }
+
+        _cachedTxs = txs;
+        return _cachedTxs;
     },
 
     async addTransaction(t) {
@@ -961,9 +1152,23 @@ export const db = {
             deleted: false
         };
 
-        await callApi('addTransaction', newT);
-        _cachedTxs = null; // Invalidate cache
-        return newT;
+        if (!navigator.onLine) {
+            console.log('[Offline] Adicionando transação à fila local:', newT);
+            this.addPendingAction('addTransaction', newT);
+            _cachedTxs = null;
+            return newT;
+        }
+
+        try {
+            await callApi('addTransaction', newT);
+            _cachedTxs = null;
+            return newT;
+        } catch (err) {
+            console.warn('[Offline Fallback] Falha no envio da transação, salvando na fila offline:', err);
+            this.addPendingAction('addTransaction', newT);
+            _cachedTxs = null;
+            return newT;
+        }
     },
 
     async addTransactionBatch(txList) {
@@ -992,21 +1197,43 @@ export const db = {
             return { savedCount: 0, errorCount: 0, errorMsg: null };
         }
 
+        if (!navigator.onLine) {
+            console.log('[Offline] Adicionando lote à fila local:', rows.length);
+            this.addPendingAction('addTransactionBatch', rows);
+            _cachedTxs = null;
+            return { savedCount: rows.length, errorCount: 0, errorMsg: null };
+        }
+
         try {
             const result = await callApi('addTransactionBatch', rows);
-            _cachedTxs = null; // Invalidate cache
+            _cachedTxs = null;
             const saved = result.savedCount !== undefined ? result.savedCount : rows.length;
             const errors = result.errorCount !== undefined ? result.errorCount : 0;
-            return { savedCount: saved, errorCount: errors, errorMsg: null };
-        } catch (error) {
-            console.error('Error saving batch transactions:', error);
-            return { savedCount: 0, errorCount: rows.length, errorMsg: error.message || String(error) };
+            return { savedCount: saved, errorCount: errors, errorMsg: result.errorMsg || null };
+        } catch (err) {
+            console.warn('[Offline Fallback] Falha ao enviar lote de transações, salvando na fila offline:', err);
+            this.addPendingAction('addTransactionBatch', rows);
+            _cachedTxs = null;
+            return { savedCount: rows.length, errorCount: 0, errorMsg: null };
         }
     },
 
     async deleteTransaction(id) {
-        await callApi('deleteTransaction', { id });
-        _cachedTxs = null; // Invalidate cache
+        if (!navigator.onLine) {
+            console.log('[Offline] Adicionando exclusão à fila local:', id);
+            this.addPendingAction('deleteTransaction', { id });
+            _cachedTxs = null;
+            return;
+        }
+
+        try {
+            await callApi('deleteTransaction', { id });
+            _cachedTxs = null;
+        } catch (err) {
+            console.warn('[Offline Fallback] Falha na exclusão da transação, salvando na fila offline:', err);
+            this.addPendingAction('deleteTransaction', { id });
+            _cachedTxs = null;
+        }
     },
 
     async getTransactionsByPeriod(month, year) {
@@ -1076,6 +1303,27 @@ export const db = {
             return false;
         }
     },
+
+    async getGlobalSupportWhatsApp() {
+        try {
+            const res = await callApi('getMaster', { key: 'global_support_whatsapp' });
+            return res && res.value ? res.value.number : '5511999999999';
+        } catch (e) {
+            console.error('Error fetching global support whatsapp:', e);
+            return '5511999999999';
+        }
+    },
+
+    async saveGlobalSupportWhatsApp(number) {
+        try {
+            await callApi('saveMaster', { key: 'global_support_whatsapp', value: { number: number.replace(/\D/g, '') } });
+            return true;
+        } catch (e) {
+            console.error('Error saving global support whatsapp:', e);
+            return false;
+        }
+    },
+
 
     // ---- MONTHLY COMMITMENTS (CONTAS DO MÊS) ----
     async addCommitment(commitment) {

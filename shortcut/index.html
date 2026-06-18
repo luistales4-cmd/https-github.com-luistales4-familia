@@ -36,7 +36,7 @@
   </style>
 </head>
 <body>
-  <button class="btn" onclick="window.location.href='https://familia-chi-lac.vercel.app/'">
+  <button class="btn" onclick="window.location.href='https://familia-chi-lac.netlify.app/'">
     Abrir Familia
   </button>
   <script>
@@ -44,6 +44,8 @@
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('service-worker.js');
     }
+    // Auto-redirect to Netlify
+    window.location.replace('https://familia-chi-lac.netlify.app/');
   </script>
 </body>
 </html>

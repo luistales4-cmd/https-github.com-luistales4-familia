@@ -1,0 +1,1672 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manual do Usuário - AL Soluções Web</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800;900&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-gradient: linear-gradient(135deg, #6366f1, #818cf8);
+            --secondary-gradient: linear-gradient(135deg, #0ea5e9, #6366f1);
+            --dark-blue: #0f172a;
+            --text-primary: #1e293b;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --accent-blue: #0ea5e9;
+            --accent-green: #10b981;
+            --accent-red: #f43f5e;
+            --accent-orange: #f59e0b;
+            --border-color: #e2e8f0;
+            --card-bg: #f8fafc;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            color: var(--text-primary);
+            background-color: #ffffff;
+            line-height: 1.6;
+            font-size: 10.5pt;
+            letter-spacing: 0.1px; /* Evita que as letras fiquem muito juntas */
+        }
+
+        /* Configuração de impressão e página A4 */
+        @page {
+            size: A4;
+            margin: 20mm 15mm 20mm 15mm;
+        }
+
+        .page {
+            page-break-after: always;
+            position: relative;
+            min-height: 240mm;
+            padding-bottom: 15mm;
+        }
+
+        .page:last-child {
+            page-break-after: avoid;
+        }
+
+        /* Prevenção de quebra de componentes importantes */
+        .card, .alert-box, table, tr, img, .button-guide-item {
+            page-break-inside: avoid;
+        }
+
+        /* Capa */
+        .cover {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 250mm;
+            padding: 20mm 10mm 10mm 10mm;
+            border: 2px solid var(--border-color);
+            border-radius: 24px;
+            position: relative;
+            overflow: hidden;
+            background: radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.05) 0px, transparent 50%),
+                        radial-gradient(at 100% 100%, rgba(14, 165, 233, 0.05) 0px, transparent 50%);
+        }
+
+        .cover::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 10px;
+            background: linear-gradient(90deg, var(--accent-blue), var(--primary), var(--accent-green));
+        }
+
+        .cover-header {
+            text-align: center;
+        }
+
+        .cover-logo {
+            width: 70px;
+            height: 70px;
+            background: linear-gradient(135deg, var(--primary), #a855f7);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 15px auto;
+            box-shadow: 0 10px 25px rgba(99, 102, 241, 0.25);
+        }
+
+        .cover-logo svg {
+            width: 38px;
+            height: 38px;
+            fill: none;
+            stroke: #ffffff;
+            stroke-width: 2.5;
+        }
+
+        .cover-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 30pt;
+            font-weight: 900;
+            color: var(--dark-blue);
+            line-height: 1.2;
+            margin-bottom: 8px;
+            letter-spacing: 0.5px; /* Garante espaço entre as letras */
+        }
+
+        .cover-subtitle {
+            font-family: 'Sora', sans-serif;
+            font-size: 15pt;
+            font-weight: 600;
+            color: var(--primary);
+            margin-bottom: 20px;
+            letter-spacing: 0.3px;
+        }
+
+        .cover-badge {
+            display: inline-block;
+            background: rgba(99, 102, 241, 0.08);
+            border: 1px solid rgba(99, 102, 241, 0.15);
+            color: var(--primary);
+            padding: 5px 14px;
+            border-radius: 50px;
+            font-size: 9.5pt;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-bottom: 25px;
+        }
+
+        .cover-image-wrap {
+            width: 100%;
+            max-height: 110mm;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+            margin-bottom: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+        }
+
+        .cover-image-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .cover-desc {
+            font-size: 11pt;
+            color: var(--text-secondary);
+            max-width: 550px;
+            margin: 0 auto;
+            line-height: 1.6;
+            letter-spacing: 0.2px;
+        }
+
+        .cover-footer {
+            border-top: 1px solid var(--border-color);
+            padding-top: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            font-size: 9pt;
+            color: var(--text-muted);
+            margin-top: 15px;
+            letter-spacing: 0.2px;
+        }
+
+        .cover-footer-left strong {
+            color: var(--dark-blue);
+        }
+
+        .cover-footer-right {
+            text-align: right;
+        }
+
+        .cover-url {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 700;
+        }
+
+        /* Estilo Geral de Cabeçalhos e Rodapés de Páginas Internas */
+        .header-spacer {
+            height: 12mm;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 9pt;
+            color: var(--text-muted);
+            margin-bottom: 6mm;
+            letter-spacing: 0.3px;
+        }
+
+        .header-spacer strong {
+            color: var(--dark-blue);
+        }
+
+        .footer-spacer {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 8mm;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 9pt;
+            color: var(--text-muted);
+            padding-top: 8px;
+            letter-spacing: 0.3px;
+        }
+
+        /* Elementos de Conteúdo */
+        h1, h2, h3, h4 {
+            color: var(--dark-blue);
+            font-family: 'Outfit', sans-serif;
+            page-break-after: avoid;
+            letter-spacing: 0.3px; /* Garante o espaçamento nos títulos */
+        }
+
+        h2 {
+            font-size: 15pt;
+            font-weight: 800;
+            margin-top: 0;
+            margin-bottom: 12px;
+            color: var(--dark-blue);
+            border-left: 5px solid var(--primary);
+            padding-left: 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        h2 svg {
+            width: 20px;
+            height: 20px;
+            stroke: var(--primary);
+            stroke-width: 2.5;
+            fill: none;
+        }
+
+        h3 {
+            font-size: 12pt;
+            font-weight: 700;
+            margin-top: 15px;
+            margin-bottom: 8px;
+            color: var(--primary);
+        }
+
+        p {
+            margin-bottom: 10px;
+            color: var(--text-secondary);
+            text-align: justify;
+        }
+
+        strong {
+            color: var(--dark-blue);
+            font-weight: 600;
+        }
+
+        /* Listas */
+        ul, ol {
+            margin-bottom: 12px;
+            padding-left: 20px;
+            color: var(--text-secondary);
+        }
+
+        li {
+            margin-bottom: 5px;
+        }
+
+        li strong {
+            color: var(--dark-blue);
+        }
+
+        /* Imagens e capturas de tela nos capítulos */
+        .screenshot-wrap {
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+            margin: 12px auto;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.06);
+            background-color: #f1f5f9;
+            max-width: 280px; /* Tamanho reduzido para caber melhor no A4 vertical */
+        }
+
+        .screenshot-wrap img {
+            width: 100%;
+            display: block;
+        }
+
+        /* Botões do sistema explicados visualmente */
+        .button-guide-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin: 15px 0;
+        }
+
+        .button-guide-item {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 10px 14px;
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+        }
+
+        .btn-visual {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--primary);
+            flex-shrink: 0;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        .btn-visual svg {
+            width: 18px;
+            height: 18px;
+            stroke-width: 2.5;
+            fill: none;
+        }
+
+        .btn-visual-fab {
+            background: linear-gradient(135deg, var(--accent-blue), var(--primary));
+            color: #ffffff;
+            border-radius: 14px;
+            box-shadow: 0 6px 12px rgba(99, 102, 241, 0.3);
+        }
+
+        .btn-desc-wrap {
+            flex-grow: 1;
+        }
+
+        .btn-name {
+            font-weight: 700;
+            font-size: 9.5pt;
+            color: var(--dark-blue);
+            margin-bottom: 2px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            letter-spacing: 0.3px;
+        }
+
+        .btn-purpose {
+            font-size: 8.5pt;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+
+        /* Cards, Tabelas e Caixas de Destaque */
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 12px 16px;
+            margin-bottom: 12px;
+        }
+
+        .card-title {
+            font-weight: 700;
+            font-size: 10.5pt;
+            color: var(--dark-blue);
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .card-title svg {
+            width: 16px;
+            height: 16px;
+            stroke: var(--primary);
+            stroke-width: 2.5;
+            fill: none;
+        }
+
+        .alert-box {
+            border-radius: 12px;
+            padding: 10px 14px;
+            margin-bottom: 12px;
+            font-size: 9.5pt;
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+        }
+
+        .alert-box-icon {
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .alert-box-icon svg {
+            width: 16px;
+            height: 16px;
+            fill: none;
+            stroke-width: 2.5;
+        }
+
+        .alert-box-content h4 {
+            font-size: 9.5pt;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+
+        .alert-box-content p {
+            margin-bottom: 0;
+            font-size: 9pt;
+            text-align: left;
+        }
+
+        /* Tipos de alertas */
+        .alert-info {
+            background-color: rgba(14, 165, 233, 0.05);
+            border: 1px solid rgba(14, 165, 233, 0.15);
+            color: #0369a1;
+        }
+        .alert-info .alert-box-icon svg { stroke: #0284c7; }
+        .alert-info h4 { color: #0369a1; }
+        .alert-info p { color: #0369a1; }
+
+        .alert-tip {
+            background-color: rgba(16, 185, 129, 0.05);
+            border: 1px solid rgba(16, 185, 129, 0.15);
+            color: #047857;
+        }
+        .alert-tip .alert-box-icon svg { stroke: #059669; }
+        .alert-tip h4 { color: #047857; }
+        .alert-tip p { color: #047857; }
+
+        .alert-warning {
+            background-color: rgba(245, 158, 11, 0.05);
+            border: 1px solid rgba(245, 158, 11, 0.15);
+            color: #b45309;
+        }
+        .alert-warning .alert-box-icon svg { stroke: #d97706; }
+        .alert-warning h4 { color: #b45309; }
+        .alert-warning p { color: #b45309; }
+
+        .alert-danger {
+            background-color: rgba(244, 63, 94, 0.05);
+            border: 1px solid rgba(244, 63, 94, 0.15);
+            color: #be123c;
+        }
+        .alert-danger .alert-box-icon svg { stroke: #e11d48; }
+        .alert-danger h4 { color: #be123c; }
+        .alert-danger p { color: #be123c; }
+
+        /* Tabelas */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 15px;
+        }
+
+        th, td {
+            padding: 8px 10px;
+            text-align: left;
+            font-size: 9pt;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        th {
+            background-color: var(--card-bg);
+            color: var(--dark-blue);
+            font-weight: 700;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 10px;
+            font-size: 7.5pt;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .badge-success { background-color: rgba(16, 185, 129, 0.1); color: #047857; }
+        .badge-info { background-color: rgba(14, 165, 233, 0.1); color: #0284c7; }
+        .badge-warning { background-color: rgba(245, 158, 11, 0.1); color: #b45309; }
+        .badge-danger { background-color: rgba(244, 63, 94, 0.1); color: #be123c; }
+        .badge-purple { background-color: rgba(139, 92, 246, 0.1); color: #6d28d9; }
+
+        .chip {
+            background-color: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            padding: 1px 5px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 8.5pt;
+            color: var(--dark-blue);
+            font-weight: 600;
+        }
+
+        /* Sumário */
+        .toc-list {
+            list-style: none;
+            padding-left: 0;
+            margin-top: 15px;
+        }
+
+        .toc-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 10px;
+            font-size: 10pt;
+        }
+
+        .toc-name {
+            font-weight: 600;
+            color: var(--dark-blue);
+            background: #ffffff;
+            padding-right: 5px;
+            z-index: 2;
+            letter-spacing: 0.3px;
+        }
+
+        .toc-dots {
+            flex-grow: 1;
+            border-bottom: 1px dotted var(--text-muted);
+            margin: 0 8px 3px 8px;
+            z-index: 1;
+        }
+
+        .toc-page {
+            font-weight: 700;
+            color: var(--primary);
+            background: #ffffff;
+            padding-left: 5px;
+            z-index: 2;
+        }
+
+        .intro-box {
+            font-size: 10pt;
+            color: var(--text-secondary);
+            border-left: 4px solid var(--accent-blue);
+            padding-left: 12px;
+            margin-bottom: 20px;
+            font-style: italic;
+        }
+        
+        .feature-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 15px;
+        }
+
+        .feature-cell {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 9pt;
+        }
+
+        .feature-cell strong {
+            display: block;
+            margin-bottom: 3px;
+            color: var(--primary);
+        }
+        
+        .steps-box {
+            margin: 12px 0;
+            padding-left: 5px;
+        }
+
+        .step-item {
+            position: relative;
+            padding-left: 30px;
+            margin-bottom: 12px;
+            font-size: 9.5pt;
+        }
+
+        .step-number {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 20px;
+            height: 20px;
+            background: var(--primary-gradient);
+            color: white;
+            font-weight: 700;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 8pt;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ==================== CAPA ==================== -->
+    <div class="page cover">
+        <div class="cover-header">
+            <div class="cover-logo">
+                <svg viewBox="0 0 24 24">
+                    <rect x="2" y="4" width="20" height="16" rx="2" />
+                    <line x1="12" y1="4" x2="12" y2="20" />
+                    <circle cx="12" cy="12" r="3" />
+                </svg>
+            </div>
+            <h1 class="cover-title">MANUAL DO USUÁRIO</h1>
+            <div class="cover-subtitle">AL Soluções Web</div>
+            <span class="cover-badge">Controle Financeiro Familiar • Pro ✨</span>
+            
+            <div class="cover-image-wrap">
+                <img src="cover_banner.png" alt="AL Soluções Web Banner">
+            </div>
+
+            <p class="cover-desc">
+                Um guia prático, visual e interativo desenvolvido para o cliente. Aprenda a gerenciar saldos, cadastrar compras, conciliar faturas, acompanhar suas metas e utilizar o poder da inteligência artificial no seu dia a dia.
+            </p>
+        </div>
+        <div class="cover-footer">
+            <div class="cover-footer-left">
+                <strong>Link Oficial do App:</strong> <a class="cover-url" href="https://familia-chi-lac.vercel.app/" target="_blank">familia-chi-lac.vercel.app</a>
+            </div>
+            <div class="cover-footer-right">
+                <strong>Versão:</strong> 4.1 Pro ✨<br>
+                <strong>Data de Emissão:</strong> Junho de 2026
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== SUMÁRIO ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>ÍNDICE DO CLIENTE</strong>
+        </div>
+        
+        <h2>
+            <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+            Índice do Cliente
+        </h2>
+        
+        <p class="intro-box">
+            Este guia foi escrito de forma simples e direta para ajudar você e seus familiares a controlarem as contas de casa. Siga o roteiro de capítulos abaixo:
+        </p>
+
+        <ul class="toc-list">
+            <li class="toc-item">
+                <span class="toc-name">1. Introdução ao Sistema AL Soluções</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">3</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">2. Guia de Botões e Ícones da Sua Tela</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">4</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">3. Como Instalar no Celular</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">5</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">4. Primeiro Acesso: Passo a Passo</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">6</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">5. Entendendo a Tela Inicial (Dashboard)</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">7</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">6. Como Cadastrar seus Gastos e Ganhos</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">8</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">7. Planejamento de Metas, Objetivos e Sonhos</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">9</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">8. Organizador de Contas do Mês (Checklist)</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">10</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">9. Controle de Cartão de Crédito e Faturas</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">11</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">10. Importador Inteligente de Extratos Bancários</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">12</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">11. Assistente IA Gemini e Comandos de Voz</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">13</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">12. Aba Análise: Relatório em PDF do Mês</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">14</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">13. Compras Parceladas e Acúmulo de Saldo</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">15</span>
+            </li>
+            <li class="toc-item">
+                <span class="toc-name">14. Exemplo Prático: Um Dia de Uso do App</span>
+                <span class="toc-dots"></span>
+                <span class="toc-page">16</span>
+            </li>
+        </ul>
+
+        <div class="alert-box alert-info" style="margin-top: 25px;">
+            <div class="alert-box-icon">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            </div>
+            <div class="alert-box-content">
+                <h4>Foco Total no Usuário</h4>
+                <p>Nenhuma configuração complexa de administração foi incluída neste manual. Ele é focado 100% no cliente final e nas funções operacionais do dia a dia.</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 2</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 3: APRESENTAÇÃO ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>1. INTRODUÇÃO</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            1. Introdução ao Sistema AL Soluções
+        </h2>
+
+        <p>
+            Seja muito bem-vindo ao **AL Soluções Web**! Este aplicativo foi feito sob medida para que você e sua família consigam gerenciar o orçamento de casa de maneira descomplicada e colaborativa.
+        </p>
+        <p>
+            Aqui, todos os membros da casa podem visualizar o saldo compartilhado, registrar novas compras no ato, planejar reservas para o futuro e consultar um assistente de Inteligência Artificial para dar dicas de economia.
+        </p>
+
+        <h3>Os Três Pilares do Sistema:</h3>
+        
+        <div class="feature-grid">
+            <div class="feature-cell">
+                <strong>Família Conectada</strong>
+                As informações aparecem automaticamente para toda a família. O que você gasta no mercado já atualiza no celular do seu cônjuge no mesmo instante.
+            </div>
+            <div class="feature-cell">
+                <strong>Funcionamento Sem Internet</strong>
+                Sem rede na rua? O sistema salva tudo automaticamente de forma segura no seu aparelho. Quando a internet voltar, o app envia os dados sozinho.
+            </div>
+        </div>
+
+        <div class="card" style="margin-top: 15px;">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Controle do seu Dinheiro Real
+            </div>
+            <p style="margin-bottom: 0;">
+                O sistema é dividido em Dinheiro (contas de bancos e Pix), Vale (benefícios corporativos) e Poupança (reservas de emergência). Isso garante que você saiba exatamente de onde cada centavo está saindo.
+            </p>
+        </div>
+
+        <div class="alert-box alert-tip" style="margin-top: 15px;">
+            <div class="alert-box-icon">
+                <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="alert-box-content">
+                <h4>Fácil e Prático</h4>
+                <p>Nenhuma planilha complicada de Excel é necessária. O sistema faz os cálculos matemáticos e gera gráficos bonitos automaticamente para você.</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 3</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 4: GUIA DE BOTÕES ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>2. GUIA DE ÍCONES DA TELA</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
+            2. Guia de Botões e Ícones da Sua Tela
+        </h2>
+
+        <p>
+            Para que você se sinta seguro ao navegar, preparamos um glossário com a imagem e a explicação do que faz cada botão presente no aplicativo.
+        </p>
+
+        <h3>Ícones do Menu Superior (Topo)</h3>
+        
+        <div class="button-guide-grid">
+            <div class="button-guide-item">
+                <div class="btn-visual"><svg viewBox="0 0 24 24"><path d="M18 10h-1.26A8 8 0 109 20h9a5 5 0 000-10z" stroke="currentColor"/></svg></div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Status de Nuvem / Rede</span>
+                    <span class="btn-purpose">Indica sua conexão. A cor **verde** significa que você está online e conectado. A cor **vermelha** sinaliza que você está offline (seus lançamentos serão salvos no celular e enviados depois).</span>
+                </div>
+            </div>
+            
+            <div class="button-guide-item">
+                <div class="btn-visual"><svg viewBox="0 0 24 24"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 11-.57-8.38l5.67-5.67" stroke="currentColor"/></svg></div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Botão Sincronizar (Sync)</span>
+                    <span class="btn-purpose">Clique aqui se quiser forçar a atualização imediata da tela para receber transações que outros membros da sua família acabaram de cadastrar.</span>
+                </div>
+            </div>
+
+            <div class="button-guide-item">
+                <div class="btn-visual"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke="currentColor"/></svg></div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Importar Fatura Bancária</span>
+                    <span class="btn-purpose">Abre o importador para enviar arquivos de extratos (CSV ou OFX) fornecidos pelo banco, eliminando a digitação.</span>
+                </div>
+            </div>
+
+            <div class="button-guide-item">
+                <div class="btn-visual"><svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" stroke="currentColor"/></svg></div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Assistente Virtual IA</span>
+                    <span class="btn-purpose">Abre o chat com a Inteligência Artificial. Você pode digitar perguntas ou enviar mensagens de voz ditando o que gastou.</span>
+                </div>
+            </div>
+
+            <div class="button-guide-item">
+                <div class="btn-visual"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" stroke="currentColor"/></svg></div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Sair da Conta (Log Out)</span>
+                    <span class="btn-purpose">Desconecta o seu usuário com segurança do aplicativo. Útil caso precise mudar de aparelho.</span>
+                </div>
+            </div>
+        </div>
+
+        <h3>Abas de Navegação Inferiores (Rodapé)</h3>
+        
+        <div class="button-guide-grid">
+            <div class="button-guide-item">
+                <div class="btn-visual"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1" stroke="currentColor"/><rect x="14" y="3" width="7" height="5" rx="1" stroke="currentColor"/><rect x="14" y="12" width="7" height="9" rx="1" stroke="currentColor"/><rect x="3" y="16" width="7" height="5" rx="1" stroke="currentColor"/></svg></div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Aba Início (Dashboard)</span>
+                    <span class="btn-purpose">Exibe os saldos de Dinheiro, Vale e Poupança, gráficos do mês e a lista de despesas recentes.</span>
+                </div>
+            </div>
+
+            <div class="button-guide-item">
+                <div class="btn-visual"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2" stroke="currentColor"/><line x1="1" y1="10" x2="23" y2="10" stroke="currentColor"/></svg></div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Aba Cartão</span>
+                    <span class="btn-purpose">Onde você visualiza a fatura acumulada em tempo real e realiza o pagamento de faturas.</span>
+                </div>
+            </div>
+
+            <div class="button-guide-item">
+                <div class="btn-visual btn-visual-fab"><svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="currentColor"/><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor"/></svg></div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Botão Adicionar (+)</span>
+                    <span class="btn-purpose">Botão central em destaque. Clique nele para abrir o formulário rápido de novas transações.</span>
+                </div>
+            </div>
+
+            <div class="button-guide-item">
+                <div class="btn-visual"><svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10" stroke="currentColor"/><line x1="12" y1="20" x2="12" y2="4" stroke="currentColor"/><line x1="6" y1="20" x2="6" y2="14" stroke="currentColor"/></svg></div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Aba Análise</span>
+                    <span class="btn-purpose">Exibe o comparativo contra o mês anterior, relatórios em PDF de fechamento e compras parceladas pendentes.</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 4</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 5: INSTALAÇÃO ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>3. COMO INSTALAR NO CELULAR</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            3. Como Instalar no Celular
+        </h2>
+
+        <p>
+            O AL Soluções Web funciona como um aplicativo direto na tela do seu celular, <strong>sem precisar da Play Store ou App Store</strong>. Ele ocupa pouquíssima memória, carrega mais rápido e funciona mesmo sem internet. Siga o passo a passo do seu aparelho abaixo:
+        </p>
+
+        <!-- Dois guias lado a lado -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0;">
+
+            <!-- ANDROID -->
+            <div style="background: #f0fdf4; border: 1.5px solid #bbf7d0; border-radius: 14px; padding: 12px;">
+                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+                    <div style="background: #16a34a; width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5"><path d="M5 12l7-7 7 7M12 5v14"/></svg>
+                    </div>
+                    <strong style="color: #15803d; font-size: 10.5pt;">Android (Chrome)</strong>
+                </div>
+                <div style="font-size: 8.5pt; color: #166534; line-height: 1.6;">
+                    <div style="margin-bottom: 6px;"><strong>Passo 1:</strong> Abra o Google Chrome e acesse <em>familia-chi-lac.vercel.app</em></div>
+                    <div style="margin-bottom: 6px;"><strong>Passo 2:</strong> Toque nos <strong>três pontinhos ⋮</strong> no canto superior direito</div>
+                    <div style="margin-bottom: 6px;"><strong>Passo 3:</strong> Selecione <strong>"Instalar aplicativo"</strong></div>
+                    <div><strong>Passo 4:</strong> Confirme tocando em <strong>"Instalar"</strong></div>
+                </div>
+                <div style="margin-top: 10px; border-radius: 10px; overflow: hidden; border: 1px solid #bbf7d0; max-height: 130px;">
+                    <img src="android_install.png" alt="Instalação Android" style="width: 100%; height: 130px; object-fit: cover; object-position: top;">
+                </div>
+            </div>
+
+            <!-- iOS -->
+            <div style="background: #f0f4ff; border: 1.5px solid #c7d2fe; border-radius: 14px; padding: 12px;">
+                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+                    <div style="background: #4f46e5; width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M12 7v5l3 3"/></svg>
+                    </div>
+                    <strong style="color: #3730a3; font-size: 10.5pt;">iPhone (Safari)</strong>
+                </div>
+                <div style="font-size: 8.5pt; color: #312e81; line-height: 1.6;">
+                    <div style="margin-bottom: 6px;"><strong>Passo 1:</strong> Abra o Safari e acesse <em>familia-chi-lac.vercel.app</em></div>
+                    <div style="margin-bottom: 6px;"><strong>Passo 2:</strong> Toque no ícone de <strong>Compartilhar ↑</strong> (barra inferior)</div>
+                    <div style="margin-bottom: 6px;"><strong>Passo 3:</strong> Role e selecione <strong>"Adicionar à Tela de Início"</strong></div>
+                    <div><strong>Passo 4:</strong> Toque em <strong>"Adicionar"</strong> no canto superior direito</div>
+                </div>
+                <div style="margin-top: 10px; border-radius: 10px; overflow: hidden; border: 1px solid #c7d2fe; max-height: 130px;">
+                    <img src="ios_install.png" alt="Instalação iOS" style="width: 100%; height: 130px; object-fit: cover; object-position: top;">
+                </div>
+            </div>
+        </div>
+
+        <div class="alert-box alert-tip" style="margin-top: 10px;">
+            <div class="alert-box-icon">
+                <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="alert-box-content">
+                <h4>✅ Pronto! Ícone na Tela do Celular</h4>
+                <p>Após instalar, um ícone do app aparecerá na tela do celular como qualquer outro aplicativo. Ele abre sozinho, sem precisar abrir o navegador. E continua funcionando mesmo sem internet!</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 5</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 6: PRIMEIRO ACESSO ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>4. PRIMEIRO ACESSO</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            4. Primeiro Acesso: Passo a Passo
+        </h2>
+
+        <p>
+            Para começar com o pé direito, siga este roteiro rápido ao abrir o aplicativo pela primeira vez. Ele ajudará a configurar seu perfil e dar seus primeiros passos de controle de forma simples.
+        </p>
+
+        <div class="steps-box">
+            <div class="step-item">
+                <span class="step-number">1</span>
+                <strong>Entrar no Sistema (Login):</strong>
+                <p>Abra o aplicativo. Digite o e-mail cadastrado e a senha inicial fornecida pelo suporte. Clique em <strong>"Entrar"</strong>. Se você for um membro convidado, use a aba **"Cadastrar Acesso"** para criar sua senha primeiro.</p>
+            </div>
+            
+            <div class="step-item">
+                <span class="step-number">2</span>
+                <strong>Alterar Senha para Segurança:</strong>
+                <p>No canto superior esquerdo, clique sobre o círculo do seu **Avatar** (suas iniciais). No formulário que abrir, digite sua senha atual, escolha sua nova senha pessoal e clique em **"Salvar Nova Senha"**.</p>
+            </div>
+
+            <div class="step-item">
+                <span class="step-number">3</span>
+                <strong>Cadastrar Sua Primeira Conta ou Cartão:</strong>
+                <p>O sistema vem pronto para usar. Porém, ao importar sua primeira fatura bancária, você pode digitar o nome do seu banco (ex: "Banco do Brasil", "Nubank") para que as despesas fiquem organizadas sob essa identificação.</p>
+            </div>
+
+            <div class="step-item">
+                <span class="step-number">4</span>
+                <strong>Fazer o Primeiro Lançamento de Teste:</strong>
+                <p>Toque no botão central flutuante **"+"**. Escolha "Despesa", digite o valor de um cafezinho (ex: R$ 5,00), escreva a descrição "Café da manhã" e clique em **"Salvar"**.</p>
+            </div>
+
+            <div class="step-item">
+                <span class="step-number">5</span>
+                <strong>Verificar o Saldo Atualizado:</strong>
+                <p>Após salvar, olhe no painel de saldos na tela inicial. O valor do saldo Dinheiro terá reduzido em R$ 5,00 na hora. A transação aparecerá no final da página na lista de movimentações.</p>
+            </div>
+        </div>
+
+        <div class="alert-box alert-info">
+            <div class="alert-box-icon">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            </div>
+            <div class="alert-box-content">
+                <h4>Tudo Pronto!</h4>
+                <p>Agora que você realizou seu primeiro teste, o sistema está pronto para receber toda a sua rotina financeira real de forma simples.</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 6</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 7: DASHBOARD ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>5. ENTENDENDO A TELA INICIAL</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            5. Entendendo a Tela Inicial (Dashboard)
+        </h2>
+
+        <p>
+            A tela **Início** é o seu painel central. Ela exibe uma visão imediata e consolidada de como está a situação financeira da família no mês selecionado.
+        </p>
+
+        <div class="screenshot-wrap">
+            <img src="dashboard_real.png" alt="Dashboard Real">
+        </div>
+
+        <h3>Os Três Saldos Principais</h3>
+        <ul>
+            <li><strong>Saldo Dinheiro (Verde):</strong> Dinheiro líquido em bancos, carteiras digitais ou em mãos.</li>
+            <li><strong>Saldo Vale (Amarelo):</strong> Vales-alimentação, refeição ou convênios. Separar esse saldo ajuda a planejar a compra do mercado de forma inteligente.</li>
+            <li><strong>Total em Reserva (Azul):</strong> Suas economias guardadas na poupança ou investimentos.</li>
+        </ul>
+
+        <h3>Gráficos Visuais de Controle</h3>
+        <ul>
+            <li><strong>Evolução do Mês:</strong> Um gráfico de linha que aponta os dias do mês em que a família gastou mais.</li>
+            <li><strong>Gastos por Categoria:</strong> Gráfico de rosca que aponta instantaneamente onde o dinheiro está sendo mais gasto (Mercado, Lazer, Saúde, etc.).</li>
+            <li><strong>Tendência Semestral:</strong> Mostra a comparação de Entradas vs Saídas no último semestre.</li>
+        </ul>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 7</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 8: CADASTRAR TRANSAÇÕES ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>6. COMO CADASTRAR TRANSAÇÕES</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            6. Como Cadastrar seus Gastos e Ganhos
+        </h2>
+
+        <p>
+            Para manter o sistema atualizado, registre cada gasto ou receita assim que eles ocorrerem. Clique no botão central flutuante **"+"** no menu inferior para abrir a janela de cadastro.
+        </p>
+
+        <div class="screenshot-wrap">
+            <img src="add_real.png" alt="Tela Novo Lançamento Real">
+        </div>
+
+        <div class="card">
+            <div class="card-title">Preenchendo o Lançamento</div>
+            <ul>
+                <li><strong>Tipo:</strong> Escolha <span class="badge badge-danger">Despesa</span> para tudo que sai ou <span class="badge badge-success">Receita</span> para o que entra.</li>
+                <li><strong>Valor:</strong> Insira o valor exato (Ex: R$ 45,90).</li>
+                <li><strong>Descrição:</strong> Digite o nome da compra (Ex: "Farmácia Centro").</li>
+                <li><strong>Categoria:</strong> Selecione a categoria mais adequada (Ex: Saúde).</li>
+                <li><strong>Data:</strong> Data do acontecimento da transação.</li>
+                <li><strong>Conta / Saldo:</strong> Escolha onde o dinheiro se movimenta:
+                    <br>• <strong>Dinheiro:</strong> Reduz do saldo bancário líquido.
+                    <br>• <strong>Vale:</strong> Utiliza o cartão de vales.
+                    <br>• <strong>Reserva/Poupança:</strong> Adiciona ou retira do saldo investido.
+                </li>
+            </ul>
+        </div>
+
+        <h3>Lançando Compras Parceladas</h3>
+        <p>
+            Fez uma compra parcelada? O sistema facilita isso para você:
+        </p>
+        <ol>
+            <li>Selecione a categoria correspondente a **Cartão de Crédito**.</li>
+            <li>Digite o valor da parcela mensal.</li>
+            <li>Ative o botão **Parcelar compra** e selecione a quantidade de parcelas (ex: 5x).</li>
+            <li>O sistema projetará de forma <strong>automatizada</strong> a mesma despesa para os próximos 5 meses, numerando cada uma delas na descrição (ex: "Compra Fogão - Parcela 2/5").</li>
+        </ol>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 8</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 9: METAS E RESERVAS ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>7. PLANEJAMENTO DE METAS</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="7"/><path d="M8.21 13.89L7 23l5-3 5 3-1.21-9.12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            7. Planejamento de Metas, Objetivos e Sonhos
+        </h2>
+
+        <p>
+            O módulo **Metas e Objetivos** foi criado para incentivar você e sua família a guardarem dinheiro de forma motivadora. Em vez de ver as economias apenas como números, crie objetivos reais.
+        </p>
+
+        <h3>Como Cadastrar uma Meta</h3>
+        <p>
+            No dashboard principal, desça até "Metas e Objetivos" e clique no botão **"+"** circular verde. Preencha os campos abaixo:
+        </p>
+        <ul>
+            <li><strong>Nome do Objetivo:</strong> Ex: "Reserva para Emergências" ou "Férias em Família".</li>
+            <li><strong>Valor Alvo:</strong> O valor total que precisa ser guardado.</li>
+            <li><strong>URL da Imagem (Opcional):</strong> Link de uma imagem inspiradora na internet para personalizar o card da meta com uma foto inspiradora.</li>
+        </ul>
+
+        <h3>Acompanhamento Visual e Cores de Progresso</h3>
+        <p>
+            Conforme a família acumula dinheiro no saldo **Poupança/Reserva**, as metas atualizam automaticamente suas barras de carregamento e exibem etiquetas coloridas de progresso:
+        </p>
+        
+        <div class="feature-grid">
+            <div class="feature-cell">
+                <span class="badge badge-danger">Fase Inicial</span>
+                Menos de 30% do valor poupado. Hora de focar e economizar!
+            </div>
+            <div class="feature-cell">
+                <span class="badge badge-warning">Fase Média</span>
+                Entre 30% e 70% concluído. O objetivo está na metade do caminho.
+            </div>
+            <div class="feature-cell">
+                <span class="badge badge-success">Fase Final</span>
+                Mais de 70% concluído. O sonho está muito próximo de ser realizado!
+            </div>
+       <!-- ==================== PAGINA 10: CONTAS DO MÊS ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>8. CHECKLIST DE CONTAS</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            8. Organizador de Contas do Mês (Checklist)
+        </h2>
+
+        <p>
+            Para garantir que nenhuma conta fixa (energia, internet, condomínio, aluguel) fique sem pagamento, o sistema oferece um painel de checklist mensal muito prático.
+        </p>
+
+        <div class="screenshot-wrap">
+            <img src="contas_real.png" alt="Tela de Checklist de Contas Real">
+        </div>
+
+        <h3>O Checklist de Faturas</h3>
+        <p>
+            A lista exibe todas as suas contas cadastradas para o vencimento do mês. No topo da lista, uma barra de progresso em tempo real mostra a relação de contas quitadas (Ex: "3 de 5 contas pagas - 60%").
+        </p>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 10</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 11: FUNCIONAMENTO DE CONTAS ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>8. CHECKLIST DE CONTAS (QUITAÇÃO)</strong>
+        </div>
+
+        <h3>Como Funciona a Quitação Rápida</h3>
+        
+        <div class="card">
+            <div class="card-title">Fluxo de Automação de Pagamentos</div>
+            <p>1. Quando realizar o pagamento real de uma conta da lista, clique no botão <strong>"Pendente"</strong> localizado ao lado dela.</p>
+            <p>2. A conta mudará de status na hora, sendo marcada com uma tarja verde **Pago**.</p>
+            <p>3. <strong>Automação Inteligente:</strong> O aplicativo gerará de forma <strong>automática</strong> um lançamento de despesa ou receita correspondente na sua lista geral de transações, reduzindo ou aumentando seu saldo sem que você precise digitar o valor manualmente!</p>
+        </div>
+
+        <div class="alert-box alert-warning">
+            <div class="alert-box-icon">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <div class="alert-box-content">
+                <h4>Estorno de Lançamento por Engano</h4>
+                <p>Se você marcou uma conta como paga por engano, dê um novo clique sobre ela. O sistema removerá o lançamento da lista geral e restaurará o seu saldo anterior automaticamente.</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 11</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 12: CARTÃO DE CRÉDITO ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>9. CONTROLE DE CARTÃO E FATURAS</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+            9. Controle de Cartão de Crédito e Faturas
+        </h2>
+
+        <p>
+            O módulo de **Cartão de Crédito** (aba inferior "Cartão") mostra tudo que foi gasto no cartão, permitindo acompanhar o saldo acumulado que deverá ser quitado no vencimento.
+        </p>
+
+        <div class="screenshot-wrap">
+            <img src="card_real.png" alt="Tela de Cartão Real">
+        </div>
+
+        <h3>Acompanhamento de Dívida</h3>
+        <ul>
+            <li><strong>Compras no Cartão:</strong> O valor total das despesas lançadas no modo de cartão de crédito.</li>
+            <li><strong>Pagamentos Efetuados:</strong> Depósitos de pagamentos de faturas parciais efetuados no mês.</li>
+            <li><strong>Fatura Acumulada:</strong> O saldo líquido devedor do cartão.</li>
+        </ul>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 12</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 13: PAGAMENTO MÚLTIPLO ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>9. PAGAMENTO MÚLTIPLO DE FATURA</strong>
+        </div>
+
+        <h3>Pagamento Múltiplo de Faturas</h3>
+        <p>
+            Muitas vezes pagamos a fatura utilizando saldos de bancos diferentes (Ex: tirar uma parte do Itaú e outra do Nubank). O aplicativo suporta o **Pagamento Múltiplo**:
+        </p>
+        <ol>
+            <li>Clique no botão **"Pagar Fatura"**.</li>
+            <li>Insira a data do pagamento real.</li>
+            <li>O sistema apresentará uma lista de suas contas com saldos em dinheiro. Digite o valor que deseja retirar de cada banco para compor a quitação.</li>
+            <li>Clique em **Confirmar**. Os lançamentos de débito individuais serão gerados em cada conta bancária correspondente.</li>
+        </ol>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 13</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 14: IMPORTADOR EXTRATOS ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>10. IMPORTADOR BANCÁRIO</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4m4-5l5 5 5-5m-5 5V4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            10. Importador Inteligente de Extratos Bancários
+        </h2>
+
+        <p>
+            Para evitar o esforço de cadastrar manualmente cada compra realizada no cartão ou na conta corrente, utilize o importador de extratos (CSV ou OFX).
+        </p>
+
+        <div class="screenshot-wrap">
+            <img src="import_real.png" alt="Tela de Importador Real">
+        </div>
+
+        <div class="steps-box">
+            <div class="step-item">
+                <span class="step-number">1</span>
+                <strong>Fazer o Upload:</strong>
+                <p>Clique no botão <strong>"Importar Fatura"</strong> no cabeçalho superior. Escolha o arquivo do banco em seu celular ou computador.</p>
+            </div>
+            <div class="step-item">
+                <span class="step-number">2</span>
+                <strong>Vincular Contas:</strong>
+                <p>Na visualização, selecione o cartão ou conta bancária correspondente a essas despesas. Indique se os lançamentos pertencem a uma fatura de cartão de crédito.</p>
+            </div>
+            <div class="step-item">
+                <span class="step-number">3</span>
+                <strong>Revisar Lançamentos:</strong>
+                <p>O sistema exibirá a lista de todas as compras contidas no extrato. A ferramenta busca termos comuns e detecta parcelamentos e faturas automaticamente.</p>
+            </div>
+            <div class="step-item">
+                <span class="step-number">4</span>
+                <strong>Salvar Seleção:</strong>
+                <p>Marque os itens reais. Selecione a categoria ideal de cada compra e clique em <strong>"Salvar Selecionados"</strong>.</p>
+            </div>
+        </div>
+
+        <div class="alert-box alert-tip">
+            <div class="alert-box-icon">
+                <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="alert-box-content">
+                <h4>Sinalização Invertida</h4>
+                <p>Se as compras aparecerem com valor positivo verde, clique no botão **"Inverter Sinais"** para corrigir na hora.</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 14</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 15: CONSELHEIRO IA ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>11. INTELIGÊNCIA ARTIFICIAL</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            11. Assistente IA Gemini e Comandos de Voz
+        </h2>
+
+        <p>
+            O aplicativo é integrado à inteligência artificial do **Google Gemini** para simplificar sua navegação e realizar a análise financeira de gastos familiares automaticamente.
+        </p>
+
+        <div class="screenshot-wrap">
+            <img src="ai_real.png" alt="Tela de IA Chat Real">
+        </div>
+
+        <h3>Aconselhamento Financeiro Automático</h3>
+        <p>
+            Na aba **Análise**, há um card chamado **Conselheiro IA**. Ao clicar em **"Atualizar"**, a IA lê os gastos cadastrados. Ela escreve dicas personalizadas para ajudar a família a economizar no dia a dia.
+        </p>
+
+        <h3>Lançamentos por Voz (Fale com a IA)</h3>
+        <p>
+            Abra o chat clicando no ícone de faísca/brilho no cabeçalho ou no balão roxo flutuante.
+        </p>
+        <ol>
+            <li>Toque no botão do **Microfone** azul ao lado da barra de mensagem.</li>
+            <li>Diga a despesa ou receita em voz alta (Ex: *"Gastei 50 reais com combustível no dinheiro"*).</li>
+            <li>A IA entende sua fala automaticamente. Ela identifica o tipo de gasto e já salva no sistema.</li>
+        </ol>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 15</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 16: ABA ANÁLISE ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>12. ABA ANÁLISE</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10" stroke="currentColor" stroke-width="2.5"/><line x1="12" y1="20" x2="12" y2="4" stroke="currentColor" stroke-width="2.5"/><line x1="6" y1="20" x2="6" y2="14" stroke="currentColor" stroke-width="2.5"/></svg>
+            12. Aba Análise: Centro de Insights
+        </h2>
+
+        <p>
+            A aba <strong>Análise</strong> (ícone de gráfico de barras no menu inferior) é o centro de inteligência do aplicativo. Ela reúne comparativos, parcelas abertas, relatórios do mês e conselhos automáticos da IA.
+        </p>
+
+        <div class="screenshot-wrap">
+            <img src="insights_real.png" alt="Aba Análise / Insights Real">
+        </div>
+
+        <!-- Guia Visual dos Botões da Aba Análise -->
+        <div class="button-guide-grid" style="margin-bottom: 14px;">
+
+            <div class="button-guide-item">
+                <div class="btn-visual" style="background: linear-gradient(135deg, #6366f1, #818cf8);">
+                    <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10" stroke="#fff" stroke-width="2.5"/><line x1="12" y1="20" x2="12" y2="4" stroke="#fff" stroke-width="2.5"/><line x1="6" y1="20" x2="6" y2="14" stroke="#fff" stroke-width="2.5"/></svg>
+                </div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Comparativo Mensal</span>
+                    <span class="btn-purpose">Exibe o total de entradas e saídas do mês atual versus o mês anterior para acompanhar a evolução das finanças.</span>
+                </div>
+            </div>
+
+            <div class="button-guide-item">
+                <div class="btn-visual" style="background: linear-gradient(135deg, #f59e0b, #fbbf24);">
+                    <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" stroke="#fff" stroke-width="2.5" fill="none"/><path d="M8 21h8M12 17v4" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+                </div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Parcelas em Aberto</span>
+                    <span class="btn-purpose">Lista todas as compras parceladas no cartão de crédito, indicando quantas parcelas faltam e a previsão de quitação.</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 16</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 17: RELATÓRIO PDF ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>12. RELATÓRIO EM PDF</strong>
+        </div>
+
+        <h3>Relatório Completo em PDF do Mês</h3>
+        <p>
+            O fechamento e prestação de contas familiar fica muito mais fácil com o **Relatório em PDF**, ideal para arquivamento ou compartilhamento no WhatsApp.
+        </p>
+
+        <div class="screenshot-wrap">
+            <img src="pdf_report_real.png" alt="Relatório PDF em Tela">
+        </div>
+
+        <div class="button-guide-grid" style="margin-bottom: 14px;">
+            <div class="button-guide-item">
+                <div class="btn-visual" style="background: linear-gradient(135deg, #10b981, #34d399);">
+                    <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="#fff" stroke-width="2.5" fill="none"/><path d="M14 2v6h6M12 11v6M9 14l3 3 3-3" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+                <div class="btn-desc-wrap">
+                    <span class="btn-name">Botão "Gerar PDF do Mês"</span>
+                    <span class="btn-purpose">Localizado no topo da aba Análise. Compila receitas, despesas pagas e compras de cartão do mês, exibindo um modal interativo de visualização.</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert-box alert-info">
+            <div class="alert-box-icon">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            </div>
+            <div class="alert-box-content">
+                <h4>Visualização Universal e Impressão</h4>
+                <p>O relatório é compatível com Android, iOS e Computador. Na barra de ações superior do relatório, clique em <strong>"Imprimir / Salvar PDF"</strong> para baixar o arquivo no dispositivo ou imprimi-lo diretamente.</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 17</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 18: COMPRAS PARCELADAS ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>13. COMPRAS PARCELADAS</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            13. Compras Parceladas e Expansão Futura
+        </h2>
+
+        <p>
+            Ao lançar compras parceladas no cartão de crédito, você não precisa cadastrar cada parcela separadamente. O sistema expande e lança as parcelas futuras nos meses devidos automaticamente.
+        </p>
+
+        <div class="card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" stroke="currentColor" stroke-width="2.5" fill="none"/><line x1="1" y1="10" x2="23" y2="10" stroke="currentColor" stroke-width="2.5"/></svg>
+                Exemplo Real: Compra de uma TV em 10x
+            </div>
+            <p style="margin-bottom: 8px;">Você comprou uma TV por <strong>R$ 3.000,00</strong> em <strong>10 vezes de R$ 300,00</strong> no cartão de crédito. Ao lançar no sistema:</p>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+                <div style="background: rgba(99,102,241,0.06); border: 1px solid rgba(99,102,241,0.15); border-radius: 10px; padding: 10px; font-size: 8.5pt;">
+                    <strong style="color: var(--primary); display: block; margin-bottom: 4px;">O que você digita UMA vez:</strong>
+                    Valor total: R$ 3.000,00<br>
+                    Parcelas: 10x<br>
+                    Descrição: TV Samsung
+                </div>
+                <div style="background: rgba(16,185,129,0.06); border: 1px solid rgba(16,185,129,0.15); border-radius: 10px; padding: 10px; font-size: 8.5pt;">
+                    <strong style="color: #047857; display: block; margin-bottom: 4px;">O sistema lança automaticamente:</strong>
+                    TV Samsung - Parcela 1/10 (Mês 1)<br>
+                    TV Samsung - Parcela 2/10 (Mês 2)<br>
+                    TV Samsung - Parcela 3/10 (Mês 3)...
+                </div>
+            </div>
+        </div>
+
+        <div class="alert-box alert-warning">
+            <div class="alert-box-icon">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <div class="alert-box-content">
+                <h4>⚠️ Exclusão em Lote</h4>
+                <p>Se você precisar cancelar ou excluir um parcelamento, vá na aba "Análise" → aba "Parcelas em Aberto" → clique no botão <strong>"Excluir"</strong> (lixeira). O sistema removerá todas as parcelas futuras salvas em lote de uma vez só.</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 18</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 19: ACÚMULO DE SALDO ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>13. ACÚMULO DE SALDO MENSAL</strong>
+        </div>
+
+        <h3>🔄 Como o Saldo Restante Passa para o Próximo Mês</h3>
+        <p>
+            O sistema trabalha com o conceito de <strong>fechamento contínuo</strong>. No final de cada período, o saldo disponível (Receitas menos Despesas Pagas) é acumulado automaticamente para o mês seguinte.
+        </p>
+
+        <div class="card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 11-.57-8.38" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>
+                Acúmulo Automático de Saldo Caixa (Dinheiro)
+            </div>
+            <p style="margin-bottom: 10px;">O saldo que sobrar no fechamento mensal de Caixa é somado como o saldo inicial do mês seguinte, garantindo continuidade total.</p>
+
+            <!-- Timeline visual do acúmulo -->
+            <div style="display: flex; align-items: center; gap: 0; margin: 10px 0; font-size: 8pt;">
+                <div style="flex: 1; background: rgba(99,102,241,0.08); border: 1.5px solid rgba(99,102,241,0.2); border-radius: 10px; padding: 8px; text-align: center;">
+                    <div style="font-weight: 700; color: var(--primary); margin-bottom: 3px;">MAIO</div>
+                    <div style="color: #475569;">Receitas: R$ 5.000</div>
+                    <div style="color: #f43f5e;">Despesas: R$ 4.200</div>
+                    <div style="color: #10b981; font-weight: 700; margin-top: 4px;">Sobra: R$ 800</div>
+                </div>
+                <div style="padding: 0 8px; color: var(--primary); font-size: 16pt; font-weight: 700;">→</div>
+                <div style="flex: 1; background: rgba(16,185,129,0.08); border: 1.5px solid rgba(16,185,129,0.2); border-radius: 10px; padding: 8px; text-align: center;">
+                    <div style="font-weight: 700; color: #047857; margin-bottom: 3px;">JUNHO</div>
+                    <div style="color: #047857; font-size: 7.5pt;">Saldo inicial já inclui</div>
+                    <div style="color: #10b981; font-weight: 700;">+ R$ 800 de Maio</div>
+                    <div style="color: #475569; margin-top: 4px; font-size: 7.5pt;">Mês começa no positivo!</div>
+                </div>
+                <div style="padding: 0 8px; color: var(--primary); font-size: 16pt; font-weight: 700;">→</div>
+                <div style="flex: 1; background: rgba(14,165,233,0.08); border: 1.5px solid rgba(14,165,233,0.2); border-radius: 10px; padding: 8px; text-align: center;">
+                    <div style="font-weight: 700; color: #0369a1; margin-bottom: 3px;">JULHO</div>
+                    <div style="color: #0369a1; font-size: 7.5pt;">Saldo inicial inclui</div>
+                    <div style="color: #0ea5e9; font-weight: 700;">o restante de Junho</div>
+                    <div style="color: #475569; margin-top: 4px; font-size: 7.5pt;">E assim por diante!</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert-box alert-tip">
+            <div class="alert-box-icon">
+                <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="alert-box-content">
+                <h4>💡 Dica Importante para o Primeiro Mês</h4>
+                <p>Ao iniciar o uso do app, cadastre uma <strong>Receita</strong> (ex: "Saldo de abertura" com R$ 2.500,00) no primeiro mês. Isso garante que o saldo seja carregado e acumulado corretamente para os meses futuros.</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 19</span>
+        </div>
+    </div>
+
+    <!-- ==================== PAGINA 20: CASO DE USO PRÁTICO ==================== -->
+    <div class="page">
+        <div class="header-spacer">
+            <span>MANUAL DO USUÁRIO • AL SOLUÇÕES WEB</span>
+            <strong>14. EXEMPLO PRÁTICO DE USO</strong>
+        </div>
+
+        <h2>
+            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            14. Exemplo Prático: Um Dia de Uso do App
+        </h2>
+
+        <p>
+            Para entender como o aplicativo funciona na prática, veja como uma família usa o sistema no dia a dia:
+        </p>
+
+        <div class="steps-box">
+            <div class="step-item">
+                <span class="step-number">☀️</span>
+                <strong>Manhã - Café e Contas Fixas:</strong>
+                <p>Ao acordar, você abre o aplicativo instalado no seu celular. Acessa a aba de contas e vê o checklist do mês. O boleto da internet vence hoje. Você faz o pagamento real no app do seu banco e, em seguida, clica em "Pendente" no checklist do aplicativo. A conta é marcada como paga (verde) e o débito é gerado automaticamente, atualizando seu saldo disponível.</p>
+            </div>
+            <div class="step-item">
+                <span class="step-number">🚗</span>
+                <strong>Tarde - Abastecendo o Carro:</strong>
+                <p>No caminho do trabalho, você para no posto e gasta R$ 120,00 no combustível. Ao entrar no carro, você abre o chat do assistente de voz e diz: <em>"Lançar despesa de 120 reais com combustível no dinheiro"</em>. A IA responde confirmando e o gasto já entra na lista de despesas do mês.</p>
+            </div>
+            <div class="step-item">
+                <span class="step-number">🛒</span>
+                <strong>Fim de Tarde - Compras de Supermercado:</strong>
+                <p>Seu cônjuge passa no supermercado e gasta R$ 350,00 no cartão de vale-alimentação. Ele registra o lançamento sob o saldo "Vale". Ao chegar em casa, você clica no botão "Sincronizar" no topo do seu celular e já visualiza o gasto inserido por ele e a redução exata no saldo de Vales da família.</p>
+            </div>
+            <div class="step-item">
+                <span class="step-number">🌙</span>
+                <strong>Noite - Revisão e Conselhos:</strong>
+                <p>Antes de dormir, você abre a aba "Análise" e clica em "Atualizar" no Conselheiro IA. A inteligência artificial elogia o controle de vocês, mas aponta que os gastos com combustível e mercado estão próximos de estourar a meta do mês, sugerindo focar nas refeições caseiras no próximo fim de semana.</p>
+            </div>
+        </div>
+
+        <div class="footer-spacer">
+            <span>AL Soluções Web • Versão 4.1 Pro</span>
+            <span>Página 20</span>
+        </div>
+
+
+</body>
+</html>

@@ -127,11 +127,88 @@
                         <p style="margin: 0.3rem 0; font-size: 0.9rem; color: var(--text-secondary);">📧 Família ID: <span id="expired-admin-email" style="font-weight: 600; color: #fff;">...</span></p>
                         <p style="margin: 0.3rem 0; font-size: 0.9rem; color: var(--text-secondary);">📅 Vencimento: <span id="expired-date-label" style="font-weight: 600; color: #fff;">...</span></p>
                     </div>
-                    <a href="https://wa.me/5511999999999?text=Olá,%20gostaria%20de%20ativar/renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família." target="_blank" class="submit-btn support-btn" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; text-decoration: none; background: #25d366; color: #fff; border-radius: 12px; font-weight: 700; height: 46px; border: none; cursor: pointer; transition: transform 0.2s;">
+                    <a id="expired-support-link" href="https://wa.me/5511999999999?text=Olá,%20gostaria%20de%20ativar/renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família." target="_blank" class="submit-btn support-btn" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; text-decoration: none; background: #25d366; color: #fff; border-radius: 12px; font-weight: 700; height: 46px; border: none; cursor: pointer; transition: transform 0.2s;">
                         <i data-lucide="message-square"></i> Falar no WhatsApp para Liberar
                     </a>
                     <button class="text-btn danger" id="btn-expired-logout" style="margin-top: 1.5rem; width: 100%; justify-content: center; border: 1px solid rgba(244,63,94,0.2); border-radius: 12px; height: 42px;">
                         <i data-lucide="log-out"></i> Sair da Conta
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- CONTRACT SIGN SCREEN -->
+        <section id="screen-contract" class="license-overlay hidden">
+            <div class="expired-card glass-card" style="max-width: 600px; width: 90%; padding: 2rem; border-radius: 24px; border: 1px solid rgba(255,255,255,0.08); background: rgba(15,23,42,0.75); backdrop-filter: blur(20px);">
+                <div class="brand" style="text-align: center; margin-bottom: 1.25rem;">
+                    <i data-lucide="signature" style="font-size: 2.5rem; color: var(--accent-blue); margin-bottom: 0.5rem; filter: drop-shadow(0 0 10px rgba(99,102,241,0.4));"></i>
+                    <h1 style="font-size: 1.6rem; font-weight: 800; color: #fff; margin-bottom: 0.25rem;">Contrato de Licença de Uso</h1>
+                    <p class="brand-sub" style="color: var(--accent-blue); font-weight: 600; font-size: 0.8rem; letter-spacing: 0.05em; text-transform: uppercase;">AL Soluções Web</p>
+                </div>
+
+                <div id="contract-view-form">
+                    <!-- Textbox with terms (scollable) -->
+                    <div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 1rem; max-height: 180px; overflow-y: auto; font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 1.25rem; text-align: left;" id="contract-terms-text">
+                        <p style="margin-top:0; font-weight: 700; color: #fff;">CONTRATO DE LICENÇA DE USO DE SOFTWARE E PRESTAÇÃO DE SERVIÇOS</p>
+                        <p>Este contrato regula o uso da plataforma de controle financeiro familiar "AL Soluções Web", disponibilizada pelo <strong>CONTRATADO</strong> AL Soluções Web.</p>
+                        
+                        <p><strong>1. DO VALOR E PAGAMENTO:</strong><br>
+                        O licenciamento do sistema possui o valor de <strong>R$ 19,90 (dezenove reais e noventa centavos) por mês</strong>. O pagamento deverá ser efetuado de forma mensal, sendo pré-requisito para liberação e manutenção do acesso aos recursos da plataforma.</p>
+                        
+                        <p><strong>2. DA RESPONSABILIDADE SOBRE DADOS E BACKUP:</strong><br>
+                        <span style="color:#fbbf24; font-weight: 700;">AVISO IMPORTANTE: O CONTRATADO NÃO REALIZA BACKUP (CÓPIA DE SEGURANÇA) AUTOMÁTICO DOS DADOS INSERIDOS NO SISTEMA.</span> É de total e exclusiva responsabilidade do <strong>CONTRATANTE</strong> realizar a exportação periódica dos dados inseridos através das ferramentas oferecidas pela própria plataforma. O CONTRATADO não se responsabiliza por perdas, exclusões ou corrupção de informações decorrentes do uso da plataforma, falhas técnicas ou qualquer outro motivo.</p>
+                        
+                        <p><strong>3. DO BLOQUEIO E EXCLUSÃO DE DADOS POR INADIMPLÊNCIA:</strong><br>
+                        O presente licenciamento não possui fidelidade de prazo mínimo. O não pagamento da mensalidade de R$ 19,90 acarretará no <strong>bloqueio imediato do acesso ao sistema por até 15 (quinze) dias</strong> para regularização. Caso a inadimplência persista e complete <strong>15 dias consecutivos de não pagamento, a licença será cancelada definitivamente, ocorrendo a exclusão permanente de todos os dados financeiros inseridos no sistema e a zeragem das informações cadastrais</strong>, sem direito a recuperação e sem qualquer ônus ou multa rescisória para as partes.</p>
+                        
+                        <p><strong>4. DA PRIVACIDADE E AUSÊNCIA DE VÍNCULO BANCÁRIO:</strong><br>
+                        O <strong>CONTRATADO</strong> declara e o <strong>CONTRATANTE</strong> toma ciência de que a plataforma de controle financeiro funciona de forma isolada e manual, <strong>não possuindo qualquer vínculo, integração ou comunicação com contas bancárias, cartões de crédito ou movimentações financeiras reais</strong> do usuário. Ademais, visando à total privacidade, os dados financeiros inseridos são criptografados e isolados por tenant (família), sendo de <strong>exclusiva propriedade e acesso de cada família</strong>. O CONTRATADO não possui acesso aos dados pessoais internos e às movimentações financeiras inseridas pelo CONTRATANTE.</p>
+
+                        <p><strong>5. DO ACEITE E ASSINATURA:</strong><br>
+                        Ao assinar digitalmente este termo, o contratante declara ciência e concordância integral com todas as cláusulas aqui descritas, ciente de que esta assinatura eletrônica possui validade jurídica como prova de contratação.</p>
+                    </div>
+
+                    <form id="contract-sign-form" style="display: flex; flex-direction: column; gap: 0.85rem; text-align: left;">
+                        <div class="form-group" style="margin: 0;">
+                            <label style="font-size: 0.8rem; color: var(--text-primary); font-weight: 600;">E-mail do Administrador da Licença</label>
+                            <input type="email" id="contract-email" readonly style="width: 100%; padding: 0.5rem; background: rgba(255,255,255,0.05); color: var(--text-muted); border: 1px solid var(--border-glass); border-radius: 8px;">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label style="font-size: 0.8rem; color: var(--text-primary); font-weight: 600;">Nome Completo do Responsável</label>
+                            <input type="text" id="contract-fullname" placeholder="Ex: João da Silva" style="width: 100%; padding: 0.5rem; background: rgba(0,0,0,0.3); color: white; border: 1px solid var(--border-glass); border-radius: 8px; box-sizing: border-box;">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label style="font-size: 0.8rem; color: var(--text-primary); font-weight: 600;">CPF do Responsável</label>
+                            <input type="text" id="contract-cpf" placeholder="Ex: 000.000.000-00" style="width: 100%; padding: 0.5rem; background: rgba(0,0,0,0.3); color: white; border: 1px solid var(--border-glass); border-radius: 8px; box-sizing: border-box;">
+                        </div>
+                        
+                        <label style="display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.78rem; color: var(--text-secondary); cursor: pointer; line-height: 1.4; margin-top: 0.25rem;">
+                            <input type="checkbox" id="contract-agree" style="margin-top: 0.15rem; width: 16px; height: 16px; min-width: 16px; min-height: 16px; -webkit-appearance: checkbox !important; appearance: checkbox !important; cursor: pointer;">
+                            <span>Confirmo que li e aceito as condições deste contrato, concordando com a mensalidade de R$ 19,90, a ausência de backup automático, ciente de que o não pagamento gera bloqueio imediato por até 15 dias, após os quais meus dados serão definitivamente excluídos.</span>
+                        </label>
+                        
+                        <p id="contract-error" class="form-error hidden" style="font-size: 0.8rem; margin: 0;"></p>
+                        
+                        <button type="submit" class="submit-btn" style="margin-top: 0.5rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem;">
+                            <i data-lucide="check-square"></i> Assinar Contrato Digitalmente
+                        </button>
+                        <button type="button" class="text-btn danger hidden" id="btn-contract-logout" style="margin-top: 0.5rem; justify-content: center; width: 100%; border: 1px solid rgba(244,63,94,0.2); border-radius: 12px; height: 42px;">
+                            <i data-lucide="log-out"></i> Sair da Conta
+                        </button>
+                    </form>
+                </div>
+
+                <div id="contract-view-success" class="hidden text-center" style="padding: 1.5rem 0 0.5rem 0;">
+                    <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(74,222,128,0.15); display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem auto; color: #4ade80; font-size: 2rem;">
+                        ✓
+                    </div>
+                    <h3 style="color:#fff; font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;">Contrato Assinado!</h3>
+                    <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; margin-bottom: 1.5rem;">
+                        Obrigado, <strong id="signed-client-name" style="color:#fff;">...</strong>. Sua assinatura digital foi registrada com sucesso sob o CPF <strong id="signed-client-cpf" style="color:#fff;">...</strong>.<br>
+                        O comprovante com o IP de conexão e data foi anexado à sua licença para fins legais.
+                    </p>
+                    <button id="btn-contract-proceed" class="submit-btn" style="background: var(--accent-blue); max-width: 250px; margin: 0 auto;">
+                        Entrar no Sistema
                     </button>
                 </div>
             </div>
@@ -163,7 +240,7 @@
             <div id="license-warning-banner" class="license-warning-banner hidden">
                 <div class="banner-content">
                     <i data-lucide="alert-triangle" class="banner-icon"></i>
-                    <span>Atenção: Sua licença expira em <strong id="license-warning-date">--/--/----</strong> (restam <strong id="license-warning-days">0</strong> dias). <a href="https://wa.me/5511999999999?text=Olá,%20gostaria%20de%20renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família." target="_blank" style="color: #60a5fa; text-decoration: underline; font-weight: bold;">Renovar agora</a></span>
+                    <span>Atenção: Sua licença expira em <strong id="license-warning-date">--/--/----</strong> (restam <strong id="license-warning-days">0</strong> dias). <a id="license-warning-renew-link" href="https://wa.me/5511999999999?text=Olá,%20gostaria%20de%20renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família." target="_blank" style="color: #60a5fa; text-decoration: underline; font-weight: bold;">Renovar agora</a></span>
                 </div>
             </div>
 
@@ -794,7 +871,7 @@
 
         <!-- MODAL: ADMIN MASTER -->
         <div id="modal-master" class="modal-overlay">
-            <div class="glass-modal">
+            <div class="glass-modal glass-modal-master">
                 <div class="modal-header">
                     <h3>⚙️ Master Control</h3>
                     <button class="close-btn" data-close><i data-lucide="x"></i></button>
@@ -817,6 +894,18 @@
                     <div class="form-inline" style="margin-bottom: 1.5rem;">
                         <input type="number" id="master-weekly-savings-goal" placeholder="Valor da Meta Semanal (R$)" step="0.01">
                         <button class="icon-btn-add" id="btn-save-weekly-savings-goal"><i data-lucide="save"></i></button>
+                    </div>
+
+                    <h4>📱 WhatsApp para Contato</h4>
+                    <div style="margin-bottom: 1.5rem;">
+                        <small style="color: var(--text-secondary); font-size: 0.75rem; display: block; margin-bottom: 0.5rem;">
+                            Número exibido no botão "Renovar pelo WhatsApp". Use o formato internacional sem espaços (ex: 5511999998888).
+                        </small>
+                        <div class="form-inline">
+                            <input type="text" id="master-whatsapp-number" placeholder="5511999998888" inputmode="numeric" style="flex: 1;">
+                            <button class="icon-btn-add" id="btn-save-whatsapp" title="Salvar número do WhatsApp"><i data-lucide="save"></i></button>
+                        </div>
+                        <small id="master-whatsapp-status" style="color: var(--accent-green); font-size: 0.75rem; margin-top: 0.3rem; display: none;">✓ Número salvo!</small>
                     </div>
 
                     <h4>Gerenciar Licença</h4>
@@ -868,86 +957,104 @@
                 </div>
 
                 <!-- SUPERADMIN PANEL -->
-                <div id="superadmin-panel" class="hidden" style="max-height: 480px; overflow-y: auto; padding-right: 0.5rem;">
-                    <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 0.5rem;">
-                        <i data-lucide="shield-check" style="color: var(--accent-blue);"></i>
-                        <h4 style="margin: 0; font-size: 1.1rem; color: #fff;">Painel do Administrador Geral</h4>
-                    </div>
-
-                    <!-- METRICS GRID -->
-                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; margin-bottom: 1.25rem;">
-                        <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-glass); border-radius: 10px; padding: 0.5rem; text-align: center;">
-                            <span id="metric-total-families" style="display: block; font-size: 1.3rem; font-weight: 800; color: var(--accent-blue);">0</span>
-                            <span style="font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase; font-weight: bold;">Famílias</span>
-                        </div>
-                        <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-glass); border-radius: 10px; padding: 0.5rem; text-align: center;">
-                            <span id="metric-active-licenses" style="display: block; font-size: 1.3rem; font-weight: 800; color: var(--accent-green);">0</span>
-                            <span style="font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase; font-weight: bold;">Ativas</span>
-                        </div>
-                        <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-glass); border-radius: 10px; padding: 0.5rem; text-align: center;">
-                            <span id="metric-blocked-licenses" style="display: block; font-size: 1.3rem; font-weight: 800; color: var(--accent-red);">0</span>
-                            <span style="font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase; font-weight: bold;">Bloqueadas</span>
-                        </div>
-                    </div>
-
-                    <!-- CREATE NEW FAMILY FORM -->
-                    <h5 style="margin: 0 0 0.5rem 0; font-size: 0.9rem; font-weight: 600; color: var(--text-primary);">Cadastrar Nova Família</h5>
-                    <form id="sa-new-family-form" style="display: flex; flex-direction: column; gap: 0.75rem; background: rgba(0,0,0,0.15); border: 1px solid var(--border-glass); border-radius: 12px; padding: 0.75rem; margin-bottom: 1.25rem;">
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                            <div class="form-group" style="margin: 0;">
-                                <label style="font-size: 0.7rem; margin-bottom: 0.2rem; display: block; color: var(--text-secondary);">Nome da Família</label>
-                                <input type="text" id="sa-family-name" placeholder="Família Silva" style="padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px;" required>
-                            </div>
-                            <div class="form-group" style="margin: 0;">
-                                <label style="font-size: 0.7rem; margin-bottom: 0.2rem; display: block; color: var(--text-secondary);">Nome do Admin</label>
-                                <input type="text" id="sa-admin-name" placeholder="Ex: João" style="padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px;" required>
-                            </div>
-                        </div>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                            <div class="form-group" style="margin: 0;">
-                                <label style="font-size: 0.7rem; margin-bottom: 0.2rem; display: block; color: var(--text-secondary);">E-mail do Admin</label>
-                                <input type="email" id="sa-email" placeholder="email@gmail.com" style="padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px;" required>
-                            </div>
-                            <div class="form-group" style="margin: 0;">
-                                <label style="font-size: 0.7rem; margin-bottom: 0.2rem; display: block; color: var(--text-secondary);">Senha Inicial</label>
-                                <input type="password" id="sa-password" placeholder="Senha" style="padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px;" required>
-                            </div>
-                        </div>
-                        <div class="form-group" style="margin: 0;">
-                            <label style="font-size: 0.7rem; margin-bottom: 0.2rem; display: block; color: var(--text-secondary);">E-mails Convidados Extras (Opcional, separe por vírgula)</label>
-                            <input type="text" id="sa-extra-emails" placeholder="esposa@gmail.com, filho@gmail.com" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px;">
-                        </div>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                            <div class="form-group" style="margin: 0;">
-                                <label style="font-size: 0.7rem; margin-bottom: 0.2rem; display: block; color: var(--text-secondary);">Dias de Licença</label>
-                                <input type="number" id="sa-license-days" value="30" min="1" style="padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px;" required>
-                            </div>
-                            <div class="form-group" style="margin: 0;">
-                                <label style="font-size: 0.7rem; margin-bottom: 0.2rem; display: block; color: var(--text-secondary);">Telefone WhatsApp</label>
-                                <input type="tel" id="sa-whatsapp" placeholder="5511999999999" style="padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px;">
-                            </div>
-                        </div>
-                        <div class="form-group" style="margin: 0;">
-                            <label style="font-size: 0.7rem; margin-bottom: 0.2rem; display: block; color: var(--text-secondary);">Mensagem de Boas-vindas / Observação (opcional)</label>
-                            <textarea id="sa-welcome-msg" placeholder="Ex: Bem-vindo à plataforma! Acesse com o e-mail cadastrado." rows="2" style="width: 100%; padding: 0.4rem; font-size: 0.82rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; resize: none; box-sizing: border-box;"></textarea>
-                        </div>
-                        <button type="submit" class="submit-btn" style="height: 38px; margin: 0; padding: 0; font-size: 0.85rem; border-radius: 6px;">✨ Criar Família</button>
-                        <p id="sa-register-error" class="form-error hidden" style="font-size: 0.8rem; margin: 0;"></p>
-                        <p id="sa-register-success" class="form-success hidden" style="font-size: 0.8rem; margin: 0; color: var(--accent-green); font-weight: 600;"></p>
-                    </form>
-
-                    <!-- Standalone users list removed in 4.0 Pro - now nested under families -->
-
-                    <!-- REGISTERED FAMILIES LIST -->
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                        <h5 style="margin: 0; font-size: 0.9rem; font-weight: 600; color: var(--text-primary);">Famílias Cadastradas</h5>
-                        <input type="text" id="sa-search-family" placeholder="Buscar..." style="width: 120px; padding: 0.25rem 0.5rem; font-size: 0.75rem; border-radius: 6px; background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); color: #fff;">
-                    </div>
+                <!-- SUPERADMIN PANEL -->
+                <div id="superadmin-panel" class="hidden master-dashboard-layout">
                     
-                    <div style="background: rgba(0,0,0,0.15); border: 1px solid var(--border-glass); border-radius: 12px; max-height: 250px; overflow-y: auto; border: 1px solid var(--border-glass);">
-                        <ul id="sa-family-list" style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column;">
-                            <!-- Populado dinamicamente via JS -->
-                        </ul>
+                    <!-- SIDEBAR -->
+                    <div class="master-sidebar">
+                        <div style="display: flex; align-items: center; gap: 0.5rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 0.5rem;">
+                            <i data-lucide="shield-check" style="color: var(--accent-blue);"></i>
+                            <h4 style="margin: 0; font-size: 1.1rem; color: #fff;">Painel Admin</h4>
+                        </div>
+
+                        <!-- METRICS GRID -->
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-glass); border-radius: 10px; padding: 0.5rem; text-align: center;">
+                                <span id="metric-total-families" style="display: block; font-size: 1.3rem; font-weight: 800; color: var(--accent-blue);">0</span>
+                                <span style="font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase; font-weight: bold;">Famílias</span>
+                            </div>
+                            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-glass); border-radius: 10px; padding: 0.5rem; text-align: center;">
+                                <span id="metric-active-licenses" style="display: block; font-size: 1.3rem; font-weight: 800; color: var(--accent-green);">0</span>
+                                <span style="font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase; font-weight: bold;">Ativas</span>
+                            </div>
+                            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-glass); border-radius: 10px; padding: 0.5rem; text-align: center; grid-column: span 2;">
+                                <span id="metric-blocked-licenses" style="display: block; font-size: 1.3rem; font-weight: 800; color: var(--accent-red);">0</span>
+                                <span style="font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase; font-weight: bold;">Bloqueadas / Expiradas</span>
+                            </div>
+                        </div>
+
+                        <!-- CREATE NEW FAMILY FORM -->
+                        <div style="background: rgba(0,0,0,0.15); border: 1px solid var(--border-glass); border-radius: 12px; padding: 0.75rem;">
+                            <h5 style="margin: 0 0 0.5rem 0; font-size: 0.9rem; font-weight: 600; color: var(--text-primary);">Cadastrar Nova Família</h5>
+                            <form id="sa-new-family-form" style="display: flex; flex-direction: column; gap: 0.75rem;">
+                                <div class="form-group" style="margin: 0;">
+                                    <input type="text" id="sa-family-name" placeholder="Nome da Família" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;" required>
+                                </div>
+                                <div class="form-group" style="margin: 0;">
+                                    <input type="text" id="sa-admin-name" placeholder="Nome do Admin" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;" required>
+                                </div>
+                                <div class="form-group" style="margin: 0;">
+                                    <input type="email" id="sa-email" placeholder="E-mail do Admin" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;" required>
+                                </div>
+                                <div class="form-group" style="margin: 0;">
+                                    <input type="password" id="sa-password" placeholder="Senha Inicial" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;" required>
+                                </div>
+                                <div class="form-group" style="margin: 0;">
+                                    <input type="text" id="sa-extra-emails" placeholder="E-mails Convidados (opcional)" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;">
+                                </div>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                                    <div class="form-group" style="margin: 0;">
+                                        <input type="number" id="sa-license-days" value="30" min="1" placeholder="Dias" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;" required>
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <input type="tel" id="sa-whatsapp" placeholder="WhatsApp (DDD+Num)" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;">
+                                    </div>
+                                </div>
+                                <div class="form-group" style="margin: 0;">
+                                    <textarea id="sa-welcome-msg" placeholder="Mensagem de Boas-vindas (opcional)" rows="2" style="width: 100%; padding: 0.4rem; font-size: 0.82rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; resize: none; box-sizing: border-box;"></textarea>
+                                </div>
+                                <button type="submit" class="submit-btn" style="height: 38px; margin: 0; padding: 0; font-size: 0.85rem; border-radius: 6px;">✨ Criar Família</button>
+                                <p id="sa-register-error" class="form-error hidden" style="font-size: 0.8rem; margin: 0;"></p>
+                                <p id="sa-register-success" class="form-success hidden" style="font-size: 0.8rem; margin: 0; color: var(--accent-green); font-weight: 600;"></p>
+                            </form>
+                        </div>
+
+                        <!-- GLOBAL SUPPORT WHATSAPP CONFIG -->
+                        <div style="background: rgba(0,0,0,0.15); border: 1px solid var(--border-glass); border-radius: 12px; padding: 0.75rem;">
+                            <h5 style="margin: 0 0 0.5rem 0; font-size: 0.9rem; font-weight: 600; color: var(--text-primary);">WhatsApp Suporte Global</h5>
+                            <div style="display: flex; gap: 0.5rem; align-items: center;">
+                                <input type="text" id="sa-support-whatsapp" placeholder="Ex: 5511999998888" style="flex: 1; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px;">
+                                <button class="icon-btn-add" id="btn-sa-save-support-whatsapp" title="Salvar WhatsApp de Suporte" style="height: 32px; margin: 0;"><i data-lucide="save"></i></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- MAIN CONTENT (TABLE) -->
+                    <div class="master-main">
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-bottom: 1px solid var(--border-glass); background: rgba(255,255,255,0.02);">
+                            <h5 style="margin: 0; font-size: 1rem; font-weight: 600; color: var(--text-primary);">Clientes Cadastrados</h5>
+                            <div style="position: relative;">
+                                <i data-lucide="search" style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-muted);"></i>
+                                <input type="text" id="sa-search-family" placeholder="Buscar cliente..." style="width: 220px; padding: 0.4rem 0.5rem 0.4rem 28px; font-size: 0.85rem; border-radius: 6px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-glass); color: #fff; box-sizing: border-box;">
+                            </div>
+                        </div>
+                        
+                        <div class="master-table-wrapper">
+                            <table class="master-table">
+                                <thead>
+                                    <tr>
+                                        <th>Cliente</th>
+                                        <th>Status</th>
+                                        <th>Licença</th>
+                                        <th>Membros / Acessos</th>
+                                        <th>Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="sa-family-table-body">
+                                    <!-- Populado dinamicamente via JS -->
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
@@ -1072,9 +1179,9 @@
                             <input type="number" id="csv-skip-rows" value="1" min="0" style="padding: 0.4rem; font-size: 0.85rem;">
                         </div>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem;">
                         <div class="form-group" style="margin: 0;">
-                            <label style="font-size: 0.75rem;">Coluna: Data (0=A, 1=B...)</label>
+                            <label style="font-size: 0.75rem;">Coluna: Data</label>
                             <input type="number" id="csv-col-date" value="0" min="0" style="padding: 0.4rem; font-size: 0.85rem;">
                         </div>
                         <div class="form-group" style="margin: 0;">
@@ -1084,6 +1191,10 @@
                         <div class="form-group" style="margin: 0;">
                             <label style="font-size: 0.75rem;">Coluna: Valor</label>
                             <input type="number" id="csv-col-amount" value="2" min="0" style="padding: 0.4rem; font-size: 0.85rem;">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label style="font-size: 0.75rem;">Coluna: Tipo (Opc.)</label>
+                            <input type="number" id="csv-col-type" value="-1" min="-1" style="padding: 0.4rem; font-size: 0.85rem;" title="Coluna contendo Débito/Crédito, D/C, Entrada/Saída, etc.">
                         </div>
                     </div>
                     <button class="submit-btn" id="btn-reparse-csv" style="margin-top: 0.75rem; padding: 0.5rem 1rem; font-size: 0.85rem;">Reler Arquivo com essas Colunas</button>
@@ -1261,7 +1372,40 @@
             </div>
         </div>
 
-    <script type="module" src="src/app.js?v=10"></script>
+        <!-- MODAL: VIEW SIGNED CONTRACT -->
+        <div id="modal-view-contract" class="modal-overlay">
+            <div class="glass-modal" style="max-width: 550px; width: 95%;">
+                <div class="modal-header">
+                    <h3>📄 Contrato Assinado Digitalmente</h3>
+                    <button class="close-btn" data-close><i data-lucide="x"></i></button>
+                </div>
+                <div style="padding: 0.5rem 0; text-align: left;">
+                    <div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 1.25rem; font-size: 0.8rem; color: var(--text-secondary); line-height: 1.5; max-height: 250px; overflow-y: auto;" id="signed-contract-content">
+                        <!-- Conteúdo do termo assinado -->
+                    </div>
+                    
+                    <div style="margin-top: 1rem; padding: 1rem; background: rgba(74,222,128,0.05); border: 1px solid rgba(74,222,128,0.2); border-radius: 12px; font-size: 0.8rem; line-height: 1.4; color: var(--text-primary);">
+                        <h4 style="margin: 0 0 0.5rem 0; color: #4ade80; font-weight: 700; font-size: 0.85rem;">🔒 Detalhes da Assinatura Digital</h4>
+                        <p style="margin: 0.2rem 0;"><strong>Nome Completo:</strong> <span id="vc-name">...</span></p>
+                        <p style="margin: 0.2rem 0;"><strong>CPF:</strong> <span id="vc-cpf">...</span></p>
+                        <p style="margin: 0.2rem 0;"><strong>E-mail / ID:</strong> <span id="vc-email">...</span></p>
+                        <p style="margin: 0.2rem 0;"><strong>Data/Hora:</strong> <span id="vc-date">...</span></p>
+                        <p style="margin: 0.2rem 0;"><strong>Endereço IP:</strong> <span id="vc-ip">...</span></p>
+                        <p style="margin: 0.2rem 0;"><strong>Mensalidade Pactuada:</strong> R$ 19,90 / mês</p>
+                        <p style="margin: 0.2rem 0;"><strong>Política de Backup:</strong> Sem backup automático (responsabilidade do cliente)</p>
+                    </div>
+                    
+                    <div style="display: flex; gap: 0.75rem; margin-top: 1.25rem;">
+                        <button class="submit-btn" id="btn-print-contract" style="flex:1; display: flex; align-items: center; justify-content: center; gap: 0.5rem;">
+                            <i data-lucide="printer"></i> Imprimir / Salvar PDF
+                        </button>
+                        <button class="text-btn" data-close style="padding: 0.75rem 1rem;">Fechar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    <script type="module" src="src/app.js?v=11"></script>
 
     <script>
         if ('serviceWorker' in navigator) {

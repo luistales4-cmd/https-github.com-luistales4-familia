@@ -1,6 +1,54 @@
 import { db } from './db.js';
 import { supabase } from './supabaseClient.js';
 
+window.db = db;
+
+// Função de log de depuração visual
+window.addDebugLog = function(msg) {
+    console.log(`[DEBUG] ${msg}`);
+    const consoleEl = document.getElementById('contract-debug-console');
+    if (consoleEl) {
+        const time = new Date().toLocaleTimeString('pt-BR');
+        consoleEl.textContent += `[${time}] ${msg}\n`;
+        consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+};
+
+// Capturador global de erros para depuração em mobile/WhatsApp
+window.addEventListener('error', (event) => {
+    const errorMsg = `[Erro JS] ${event.message} (${event.filename ? event.filename.split('/').pop() : ''}:${event.lineno})`;
+    console.error(errorMsg);
+    if (window.addDebugLog) window.addDebugLog(errorMsg);
+    const errEl = document.getElementById('contract-error');
+    if (errEl) {
+        errEl.textContent = errorMsg;
+        errEl.classList.remove('hidden');
+        const submitBtn = document.querySelector('#contract-sign-form button[type="submit"]');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = 'Assinar Contrato Digitalmente';
+        }
+    }
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason;
+    const msg = reason ? (reason.message || String(reason)) : 'Erro de Promise';
+    const errorMsg = `[Erro de Rede/Banco] ${msg}`;
+    console.error(errorMsg);
+    if (window.addDebugLog) window.addDebugLog(errorMsg);
+    const errEl = document.getElementById('contract-error');
+    if (errEl) {
+        errEl.textContent = errorMsg;
+        errEl.classList.remove('hidden');
+        const submitBtn = document.querySelector('#contract-sign-form button[type="submit"]');
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = 'Assinar Contrato Digitalmente';
+        }
+    }
+});
+
 let categoryChart = null;
 let dailyChart = null;
 let dashCategoryChart = null;
@@ -11,6 +59,7 @@ let insightsMonth = new Date().getMonth();
 let insightsYear  = new Date().getFullYear();
 let cardMonth = new Date().getMonth();
 let cardYear  = new Date().getFullYear();
+let _selectedContractFamily = null;
 
 document.addEventListener('DOMContentLoaded', () => {
     db.init();
@@ -39,7 +88,15 @@ function setupCloudStatus() {
         lucide.createIcons();
     };
 
-    window.addEventListener('online', updateStatus);
+    window.addEventListener('online', async () => {
+        updateStatus();
+        try {
+            await db.syncPendingActions();
+            await renderDashboard();
+        } catch (e) {
+            console.error('Erro ao sincronizar após voltar online:', e);
+        }
+    });
     window.addEventListener('offline', updateStatus);
     updateStatus();
 }
@@ -87,7 +144,40 @@ function isLicenseAdmin(user) {
     return user && user.email && user.email.toLowerCase().trim() === 'luistales4@gmail.com';
 }
 
+async function updateSupportWhatsAppLinks() {
+    let supportPhone = '5511999999999'; // default fallback
+    try {
+        const res = await db.getGlobalSupportWhatsApp();
+        if (res) supportPhone = res;
+    } catch (e) {
+        console.warn('Erro ao carregar whatsapp de suporte global:', e);
+    }
+    
+    // Update expired screen link
+    const expiredLink = document.getElementById('expired-support-link');
+    if (expiredLink) {
+        expiredLink.href = `https://wa.me/${supportPhone}?text=Olá,%20gostaria%20de%20ativar/renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família.`;
+    }
+    
+    // Update warning banner link
+    const warningLink = document.getElementById('license-warning-renew-link');
+    if (warningLink) {
+        warningLink.href = `https://wa.me/${supportPhone}?text=Olá,%20gostaria%20de%20renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família.`;
+    }
+}
+
 async function updateAppFlow() {
+    // Verificar se há parâmetro contrato ou family na URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const contratoParam = urlParams.get('contrato') || urlParams.get('family');
+    if (contratoParam) {
+        await showContractDirectly(contratoParam);
+        return;
+    }
+
+    // Atualizar links de WhatsApp dinamicamente na inicialização
+    await updateSupportWhatsAppLinks();
+
     let user = await db.getCurrentUser();
     let isExpiredOrBlocked = false;
     let freshExpiresAt = null;
@@ -121,7 +211,7 @@ async function updateAppFlow() {
             
             isExpiredOrBlocked = (currentStatus === 'expired' || currentStatus === 'blocked');
         } catch (e) {
-            console.error('Erro ao sincronizar status da licenga com o servidor:', e);
+            console.error('Erro ao sincronizar status da licença com o servidor:', e);
             freshExpiresAt = user.expiresAt || null;
             // Fallback: try to load a local license file (useful for offline / static deployments)
             try {
@@ -151,6 +241,7 @@ async function updateAppFlow() {
     const screenAuth = document.getElementById('screen-auth');
     const screenMain = document.getElementById('screen-main');
     const screenExpired = document.getElementById('screen-license-expired');
+    const screenContract = document.getElementById('screen-contract');
     const masterBtn = document.getElementById('master-btn');
     const licenseCard = document.querySelector('.license-dashboard-card');
     const adminUser = isLicenseAdmin(user);
@@ -175,6 +266,10 @@ async function updateAppFlow() {
             screenExpired.classList.remove('hidden');
             screenExpired.classList.add('active');
         }
+        if (screenContract) {
+            screenContract.classList.remove('active');
+            screenContract.classList.add('hidden');
+        }
 
         const expiredEmailEl = document.getElementById('expired-admin-email');
         if (expiredEmailEl) expiredEmailEl.textContent = user.familyId || user.email;
@@ -194,6 +289,10 @@ async function updateAppFlow() {
         if (screenExpired) {
             screenExpired.classList.add('hidden');
             screenExpired.classList.remove('active');
+        }
+        if (screenContract) {
+            screenContract.classList.remove('active');
+            screenContract.classList.add('hidden');
         }
         if (screenAuth) {
             screenAuth.classList.toggle('active', !user);
@@ -321,10 +420,19 @@ function startPeriodicLicenseCheck() {
     }, 5 * 60 * 1000); // a cada 5 minutos
 }
 
-function showLicenseWarningModal(diffDays, expiresAt) {
+async function showLicenseWarningModal(diffDays, expiresAt) {
     // Remove any existing modal
     const existing = document.getElementById('modal-license-warning');
     if (existing) existing.remove();
+
+    let supportPhone = '5511999999999'; // default fallback
+    try {
+        const res = await db.getGlobalSupportWhatsApp();
+        if (res) supportPhone = res;
+    } catch (e) {
+        console.warn('Erro ao carregar whatsapp de suporte global:', e);
+    }
+    const waLink = `https://wa.me/${supportPhone}?text=Olá,%20gostaria%20de%20ativar/renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família.`;
 
     const urgentColor = diffDays === 0 ? '#f43f5e' : diffDays <= 2 ? '#f59e0b' : '#38bdf8';
     const urgentIcon = diffDays === 0 ? 'alert-octagon' : 'alert-triangle';
@@ -349,7 +457,7 @@ function showLicenseWarningModal(diffDays, expiresAt) {
                 Sua licença expira em <strong style="color: #fff;">${formatDateBR(expiresAt)}</strong>.
                 Recomendamos entrar em contato com antecedência (pelo menos 5 dias) para renovar e evitar interrupções.
             </p>
-            <a href="https://wa.me/5511999999999?text=Olá,%20gostaria%20de%20renovar%20minha%20licença%20do%20sistema%20Financeiro%20Família." target="_blank" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #25d366; color: #fff; border-radius: 14px; font-weight: 700; height: 48px; border: none; cursor: pointer; text-decoration: none; font-size: 0.95rem; margin-bottom: 0.75rem; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
+            <a href="${waLink}" target="_blank" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #25d366; color: #fff; border-radius: 14px; font-weight: 700; height: 48px; border: none; cursor: pointer; text-decoration: none; font-size: 0.95rem; margin-bottom: 0.75rem; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
                 <i data-lucide="message-square" style="width: 18px; height: 18px;"></i> Renovar pelo WhatsApp
             </a>
             <button id="btn-close-license-warning" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #94a3b8; border-radius: 12px; width: 100%; height: 42px; cursor: pointer; font-size: 0.85rem; transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.1)'" onmouseout="this.style.background='rgba(255,255,255,0.05)'">
@@ -418,6 +526,315 @@ function updateLicenseDashboardCard(user, diffDays) {
             if (superadminStage) superadminStage.classList.add('hidden');
         };
     }
+}
+
+// ============ CONTRATO E ASSINATURA DIGITAL ============
+async function showContractDirectly(email) {
+    const screenAuth = document.getElementById('screen-auth');
+    const screenMain = document.getElementById('screen-main');
+    const screenExpired = document.getElementById('screen-license-expired');
+    const screenContract = document.getElementById('screen-contract');
+    const contractViewForm = document.getElementById('contract-view-form');
+    const contractViewSuccess = document.getElementById('contract-view-success');
+
+    if (screenAuth) {
+        screenAuth.classList.remove('active');
+        screenAuth.classList.add('hidden');
+    }
+    if (screenMain) {
+        screenMain.classList.remove('active');
+        screenMain.classList.add('hidden');
+    }
+    if (screenExpired) {
+        screenExpired.classList.remove('active');
+        screenExpired.classList.add('hidden');
+    }
+    
+    try {
+        const family = await db.getFamily(email);
+        if (!family) {
+            if (screenContract) {
+                screenContract.classList.remove('hidden');
+                screenContract.classList.add('active');
+            }
+            const termsEl = document.getElementById('contract-terms-text');
+            if (termsEl) {
+                termsEl.innerHTML = `<p style="color: #f43f5e; font-weight: bold; text-align: center; margin: 2rem 0;">⚠️ ERRO: Licença/Família não encontrada no sistema. Certifique-se de que o link enviado pelo administrador está correto.</p>`;
+            }
+            const formEl = document.getElementById('contract-sign-form');
+            if (formEl) formEl.classList.add('hidden');
+            return;
+        }
+
+        if (family.contractSigned) {
+            if (screenContract) {
+                screenContract.classList.remove('hidden');
+                screenContract.classList.add('active');
+            }
+            if (contractViewForm) contractViewForm.classList.add('hidden');
+            if (contractViewSuccess) contractViewSuccess.classList.remove('hidden');
+
+            const nameEl = document.getElementById('signed-client-name');
+            const cpfEl = document.getElementById('signed-client-cpf');
+            if (nameEl) nameEl.textContent = family.contractName;
+            if (cpfEl) cpfEl.textContent = family.contractCpf;
+
+            const proceedBtn = document.getElementById('btn-contract-proceed');
+            if (proceedBtn) {
+                proceedBtn.textContent = 'Ir para Login';
+                proceedBtn.onclick = () => {
+                    window.location.href = window.location.origin + window.location.pathname;
+                };
+            }
+            return;
+        }
+    } catch (e) {
+        console.error('Erro ao verificar status do contrato da URL:', e);
+    }
+
+    if (screenContract) {
+        screenContract.classList.remove('hidden');
+        screenContract.classList.add('active');
+    }
+
+    const emailInput = document.getElementById('contract-email');
+    if (emailInput) emailInput.value = email;
+
+    setupContractForm(email, { isDirect: true });
+}
+
+function setupContractForm(familyId, options = {}) {
+    const form = document.getElementById('contract-sign-form');
+    if (!form) return;
+
+    // Remover listeners antigos clonando o formulário
+    const newForm = form.cloneNode(true);
+    form.parentNode.replaceChild(newForm, form);
+
+    const emailInput = newForm.querySelector('#contract-email');
+    if (emailInput) emailInput.value = familyId;
+
+    const btnLogout = newForm.querySelector('#btn-contract-logout');
+    if (btnLogout) {
+        if (options.isDirect) {
+            btnLogout.classList.add('hidden');
+        } else {
+            btnLogout.classList.remove('hidden');
+            btnLogout.onclick = () => {
+                db.logout();
+                location.reload();
+            };
+        }
+    }
+
+    newForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const errEl = newForm.querySelector('#contract-error');
+        if (errEl) errEl.classList.add('hidden');
+
+        const nameInput = newForm.querySelector('#contract-fullname');
+        const cpfInput = newForm.querySelector('#contract-cpf');
+        const agreeCheck = newForm.querySelector('#contract-agree');
+
+        const name = nameInput ? nameInput.value.trim() : '';
+        const cpf = cpfInput ? cpfInput.value.trim() : '';
+        const agreed = agreeCheck ? agreeCheck.checked : false;
+
+        if (window.addDebugLog) window.addDebugLog(`onsubmit disparado. Nome: "${name}", CPF: "${cpf}", Licença: "${familyId}"`);
+
+        if (!name) {
+            if (errEl) { errEl.textContent = 'Por favor, informe o seu Nome Completo.'; errEl.classList.remove('hidden'); }
+            return;
+        }
+        if (!cpf) {
+            if (errEl) { errEl.textContent = 'Por favor, informe o seu CPF.'; errEl.classList.remove('hidden'); }
+            return;
+        }
+        if (!agreed) {
+            if (errEl) { errEl.textContent = 'Você precisa marcar o checkbox de concordância com os termos.'; errEl.classList.remove('hidden'); }
+            return;
+        }
+        if (!familyId) {
+            if (errEl) { errEl.textContent = 'Erro: e-mail da licença não identificado. Verifique o link e tente novamente.'; errEl.classList.remove('hidden'); }
+            return;
+        }
+
+        const submitBtn = newForm.querySelector('button[type="submit"]');
+        const originalHtml = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '⏳ Registrando Assinatura...';
+        }
+
+        try {
+            if (window.addDebugLog) window.addDebugLog('Chamando db.signContract...');
+            const res = await db.signContract(familyId, name, cpf, 'via-link-direto', '');
+
+            if (res && res.ok) {
+                if (window.addDebugLog) window.addDebugLog('db.signContract retornou OK: true');
+                const contractViewForm = document.getElementById('contract-view-form');
+                const contractViewSuccess = document.getElementById('contract-view-success');
+                if (contractViewForm) contractViewForm.classList.add('hidden');
+                if (contractViewSuccess) contractViewSuccess.classList.remove('hidden');
+
+                const nameEl = document.getElementById('signed-client-name');
+                const cpfEl = document.getElementById('signed-client-cpf');
+                if (nameEl) nameEl.textContent = name;
+                if (cpfEl) cpfEl.textContent = cpf;
+
+                const proceedBtn = document.getElementById('btn-contract-proceed');
+                if (proceedBtn) {
+                    proceedBtn.textContent = 'Ir para Login';
+                    proceedBtn.onclick = () => {
+                        window.location.href = window.location.origin + window.location.pathname;
+                    };
+                }
+            } else {
+                const msg = (res && res.msg) ? res.msg : 'Falha ao salvar. Verifique sua conexão e tente novamente.';
+                if (window.addDebugLog) window.addDebugLog(`db.signContract retornou falha: "${msg}"`);
+                if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalHtml; }
+            }
+        } catch (err) {
+            const errorText = err ? (err.message || String(err)) : 'Erro desconhecido';
+            if (window.addDebugLog) window.addDebugLog(`Exceção capturada em onsubmit: "${errorText}"`);
+            if (errEl) {
+                errEl.textContent = 'Erro de conexão: ' + errorText;
+                errEl.classList.remove('hidden');
+            }
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalHtml || 'Assinar Contrato Digitalmente'; }
+        }
+    };
+}
+
+function printSignedContract(family) {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+        alert('Por favor, permita pop-ups para imprimir o contrato.');
+        return;
+    }
+    const signedDate = new Date(family.contractSignedAt).toLocaleString('pt-BR');
+    
+    const defaultContractText = `
+        <p>Este contrato regula o uso da plataforma de controle financeiro familiar "AL Soluções Web", disponibilizada pelo <strong>CONTRATADO</strong> AL Soluções Web.</p>
+        
+        <p><strong>1. DO VALOR E PAGAMENTO:</strong><br>
+        O licenciamento do sistema possui o valor de <strong>R$ 19,90 (dezenove reais e noventa centavos) por mês</strong>. O pagamento deverá ser efetuado de forma mensal, sendo pré-requisito para liberação e manutenção do acesso aos recursos da plataforma.</p>
+        
+        <p><strong>2. DA RESPONSABILIDADE SOBRE DADOS E BACKUP:</strong><br>
+        <span style="color:#c2410c; font-weight: bold;">AVISO IMPORTANTE: O CONTRATADO NÃO REALIZA BACKUP (CÓPIA DE SEGURANÇA) AUTOMÁTICO DOS DADOS INSERIDOS NO SISTEMA.</span> É de total e exclusiva responsabilidade do <strong>CONTRATANTE</strong> realizar a exportação periódica dos dados inseridos através das ferramentas oferecidas pela própria plataforma. O CONTRATADO não se responsabiliza por perdas, exclusões ou corrupção de informações decorrentes do uso da plataforma, falhas técnicas ou qualquer outro motivo.</p>
+        
+        <p><strong>3. DO BLOQUEIO E EXCLUSÃO DE DADOS POR INADIMPLÊNCIA:</strong><br>
+        O presente licenciamento não possui fidelidade de prazo mínimo. O não pagamento da mensalidade de R$ 19,90 acarretará no <strong>bloqueio imediato do acesso ao sistema por até 15 (quinze) dias</strong> para regularização. Caso a inadimplência persista e complete <strong>15 dias consecutivos de não pagamento, a licença será cancelada definitivamente, ocorrendo a exclusão permanente de todos os dados financeiros inseridos no sistema e a zeragem das informações cadastrais</strong>, sem direito a recuperação e sem qualquer ônus ou multa rescisória para as partes.</p>
+        
+        <p><strong>4. DA PRIVACIDADE E AUSÊNCIA DE VÍNCULO BANCÁRIO:</strong><br>
+        O <strong>CONTRATADO</strong> declara e o <strong>CONTRATANTE</strong> toma ciência de que a plataforma de controle financeiro funciona de forma isolada e manual, <strong>não possuindo qualquer vínculo, integração ou comunicação com contas bancárias, cartões de crédito ou movimentações financeiras reais</strong> do contratante. Ademais, visando à total privacidade, os dados financeiros inseridos são criptografados e isolados por tenant (família), sendo de <strong>exclusiva propriedade e acesso de cada família</strong>. O CONTRATADO não possui acesso aos dados pessoais internos e às movimentações financeiras inseridas pelo CONTRATANTE.</p>
+
+        <p><strong>5. DO ACEITE E ASSINATURA:</strong><br>
+        Ao assinar digitalmente este termo, o contratante declara ciência e concordância integral com todas as cláusulas aqui descritas, ciente de que esta assinatura eletrônica possui validade jurídica como prova de contratação.</p>
+    `;
+
+    const content = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Contrato Assinado - ${family.name || family.familyName || 'Cliente'}</title>
+        <meta charset="utf-8">
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                color: #333;
+                line-height: 1.6;
+                padding: 1.5cm;
+                max-width: 800px;
+                margin: 0 auto;
+            }
+            .header {
+                text-align: center;
+                border-bottom: 2px solid #333;
+                padding-bottom: 10px;
+                margin-bottom: 20px;
+            }
+            .header h1 {
+                font-size: 20px;
+                margin: 0;
+            }
+            .header p {
+                font-size: 12px;
+                color: #666;
+                margin: 5px 0 0;
+            }
+            .contract-text {
+                font-size: 12px;
+                text-align: justify;
+            }
+            .signature-box {
+                margin-top: 30px;
+                padding: 15px;
+                border: 1px solid #ccc;
+                background-color: #f9f9f9;
+                font-size: 12px;
+            }
+            .signature-box h3 {
+                margin-top: 0;
+                color: #2e7d32;
+                border-bottom: 1px solid #ddd;
+                padding-bottom: 5px;
+            }
+            .signature-box p {
+                margin: 5px 0;
+            }
+            .footer {
+                margin-top: 40px;
+                font-size: 9px;
+                color: #888;
+                text-align: center;
+                border-top: 1px solid #ddd;
+                padding-top: 10px;
+            }
+            @media print {
+                body {
+                    padding: 0;
+                }
+                .no-print {
+                    display: none;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <div class="no-print" style="margin-bottom: 20px; text-align: right;">
+            <button onclick="window.print()" style="padding: 8px 16px; background-color: #007bff; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Imprimir / Salvar em PDF</button>
+        </div>
+        <div class="header">
+            <h1>CONTRATO DE LICENÇA DE USO DE SOFTWARE</h1>
+            <p>Assinado Eletronicamente via Plataforma AL Soluções Web</p>
+        </div>
+        <div class="contract-text">
+            ${family.contractText || defaultContractText}
+        </div>
+        <div class="signature-box">
+            <h3>🔒 ASSINATURA ELETRÔNICA</h3>
+            <p><strong>Nome do Signatário:</strong> ${family.contractName}</p>
+            <p><strong>CPF:</strong> ${family.contractCpf}</p>
+            <p><strong>E-mail de Cadastro:</strong> ${family.adminEmail || family.familyId}</p>
+            <p><strong>Data e Hora da Assinatura:</strong> ${signedDate}</p>
+            <p><strong>Endereço IP de Origem:</strong> ${family.contractIp}</p>
+            <p><strong>Mensalidade:</strong> R$ 19,90 / mês</p>
+            <p><strong>Status do Contrato:</strong> Ativo (Sujeito a bloqueio imediato após vencimento e cancelamento definitivo com exclusão permanente de dados após 15 dias de inadimplência)</p>
+            <br>
+            <p style="font-size: 10px; color: #666; font-style: italic;">
+                Assinatura eletrônica realizada em conformidade com a Medida Provisória nº 2.200-2/2001 e a Lei nº 14.063/2020.
+            </p>
+        </div>
+        <div class="footer">
+            <p>Este documento é uma via impressa do contrato assinado eletronicamente armazenado nos servidores da plataforma.</p>
+        </div>
+    </body>
+    </html>
+    `;
+    printWindow.document.write(content);
+    printWindow.document.close();
 }
 
 // ============ AUTH ============
@@ -688,25 +1105,143 @@ function setupInsightsFilter() {
 function setupPDFReport() {
     const btn = document.getElementById('btn-pdf-report');
     if (!btn) return;
-    btn.onclick = async () => {
-        btn.disabled = true;
-        const originalHtml = btn.innerHTML;
-        btn.innerHTML = '<i class="spin" data-lucide="loader"></i> Gerando...';
-        lucide.createIcons();
+    btn.onclick = () => _showPDFDatePickerModal();
+}
+
+function _showPDFDatePickerModal() {
+    // Remove modal anterior se existir
+    const existingModal = document.getElementById('pdf-date-picker-modal');
+    if (existingModal) existingModal.remove();
+
+    // Formata data como YYYY-MM-DD respeitando o fuso local (sem conversão UTC)
+    const toInput = (d) => {
+        const y   = d.getFullYear();
+        const m   = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    };
+
+    // Calcula padrão: primeiro e último dia do mês de insights atual
+    const now = new Date();
+    const defaultYear  = insightsYear  || now.getFullYear();
+    const defaultMonth = (insightsMonth !== undefined && insightsMonth !== null) ? insightsMonth : now.getMonth();
+    const firstDay = new Date(defaultYear, defaultMonth, 1);
+    const lastDay  = new Date(defaultYear, defaultMonth + 1, 0);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'pdf-date-picker-modal';
+    overlay.style.cssText = `
+        position: fixed; inset: 0; z-index: 99998;
+        background: rgba(0,0,0,0.55); backdrop-filter: blur(4px);
+        display: flex; align-items: center; justify-content: center;
+        padding: 16px;
+    `;
+    overlay.innerHTML = `
+        <div style="
+            background: #fff; border-radius: 20px; padding: 32px 28px;
+            width: 100%; max-width: 420px; box-shadow: 0 25px 60px rgba(0,0,0,0.25);
+            font-family: 'Outfit', 'Inter', sans-serif;
+        ">
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:24px;">
+                <span style="font-size:28px;">📄</span>
+                <div>
+                    <h2 style="margin:0; font-size:1.2rem; font-weight:800; color:#0f172a;">Gerar Relatório PDF</h2>
+                    <p style="margin:4px 0 0; font-size:0.82rem; color:#64748b;">Selecione o período do relatório</p>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:20px;">
+                <div>
+                    <label style="display:block; font-size:0.78rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;">Data Inicial</label>
+                    <input id="pdf-date-start" type="date" style="
+                        width:100%; box-sizing:border-box; border:2px solid #e2e8f0;
+                        border-radius:10px; padding:10px 12px; font-size:0.9rem;
+                        color:#0f172a; outline:none; font-family:inherit;
+                    ">
+                </div>
+                <div>
+                    <label style="display:block; font-size:0.78rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;">Data Final</label>
+                    <input id="pdf-date-end" type="date" style="
+                        width:100%; box-sizing:border-box; border:2px solid #e2e8f0;
+                        border-radius:10px; padding:10px 12px; font-size:0.9rem;
+                        color:#0f172a; outline:none; font-family:inherit;
+                    ">
+                </div>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:24px;">
+                <button id="pdf-preset-month" style="font-size:0.78rem; padding:6px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; color:#475569; cursor:pointer; font-weight:600; font-family:inherit;">Mês Atual</button>
+                <button id="pdf-preset-lastmonth" style="font-size:0.78rem; padding:6px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; color:#475569; cursor:pointer; font-weight:600; font-family:inherit;">Mês Anterior</button>
+                <button id="pdf-preset-quarter" style="font-size:0.78rem; padding:6px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; color:#475569; cursor:pointer; font-weight:600; font-family:inherit;">Último Trimestre</button>
+                <button id="pdf-preset-year" style="font-size:0.78rem; padding:6px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; color:#475569; cursor:pointer; font-weight:600; font-family:inherit;">Ano Atual</button>
+            </div>
+
+            <div style="display:flex; gap:10px;">
+                <button id="pdf-date-cancel" style="
+                    flex:1; padding:12px; border:1px solid #e2e8f0; border-radius:12px;
+                    background:#f8fafc; color:#475569; font-weight:700; font-size:0.9rem;
+                    cursor:pointer; font-family:inherit;
+                ">Cancelar</button>
+                <button id="pdf-date-confirm" style="
+                    flex:2; padding:12px; border:none; border-radius:12px;
+                    background:linear-gradient(135deg,#4f46e5,#7c3aed); color:#fff;
+                    font-weight:700; font-size:0.9rem; cursor:pointer; font-family:inherit;
+                    box-shadow:0 4px 15px rgba(79,70,229,0.35);
+                ">🖨️ Gerar Relatório PDF</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+
+    // Define valores DEPOIS de inserir no DOM — garante funcionamento em todos os browsers
+    const inputStart = overlay.querySelector('#pdf-date-start');
+    const inputEnd   = overlay.querySelector('#pdf-date-end');
+    inputStart.value = toInput(firstDay);
+    inputEnd.value   = toInput(lastDay);
+
+    // Fechar ao clicar fora
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+    // Botão cancelar
+    overlay.querySelector('#pdf-date-cancel').onclick = () => overlay.remove();
+
+    // Atalhos de período
+    const setRange = (start, end) => {
+        overlay.querySelector('#pdf-date-start').value = toInput(start);
+        overlay.querySelector('#pdf-date-end').value   = toInput(end);
+    };
+    overlay.querySelector('#pdf-preset-month').onclick = () => {
+        const d = new Date(); setRange(new Date(d.getFullYear(), d.getMonth(), 1), new Date(d.getFullYear(), d.getMonth()+1, 0));
+    };
+    overlay.querySelector('#pdf-preset-lastmonth').onclick = () => {
+        const d = new Date(); setRange(new Date(d.getFullYear(), d.getMonth()-1, 1), new Date(d.getFullYear(), d.getMonth(), 0));
+    };
+    overlay.querySelector('#pdf-preset-quarter').onclick = () => {
+        const d = new Date(); setRange(new Date(d.getFullYear(), d.getMonth()-2, 1), new Date(d.getFullYear(), d.getMonth()+1, 0));
+    };
+    overlay.querySelector('#pdf-preset-year').onclick = () => {
+        const d = new Date(); setRange(new Date(d.getFullYear(), 0, 1), new Date(d.getFullYear(), 11, 31));
+    };
+
+    // Confirmar geração
+    const confirmBtn = overlay.querySelector('#pdf-date-confirm');
+    confirmBtn.onclick = async () => {
+        const startVal = overlay.querySelector('#pdf-date-start').value;
+        const endVal   = overlay.querySelector('#pdf-date-end').value;
+        if (!startVal || !endVal) { alert('Por favor, selecione a data inicial e final.'); return; }
+        if (startVal > endVal) { alert('A data inicial deve ser anterior à data final.'); return; }
+        overlay.remove();
+        const originalHtml = confirmBtn.innerHTML;
         try {
-            await generatePDFReport(insightsMonth, insightsYear);
+            await generatePDFReport(startVal, endVal);
         } catch (e) {
             console.error('Erro ao gerar PDF:', e);
             alert('Erro ao gerar relatório: ' + e.message);
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = originalHtml;
-            lucide.createIcons();
         }
     };
 }
 
-async function generatePDFReport(month, year) {
+async function generatePDFReport(startDateStr, endDateStr) {
     const [allTxs, familyMembers, user, masterConfig] = await Promise.all([
         db.getTransactions(),
         db.getFamilyMembers(),
@@ -715,17 +1250,28 @@ async function generatePDFReport(month, year) {
     ]);
     const familyName = user ? user.familyName : 'Minha Família';
 
-    const monthNames = [
-        'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-        'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
-    ];
-    const monthName = monthNames[Number(month)];
+    // Suporte a chamadas legadas com (month, year) — detecta pelo tipo dos parâmetros
+    let startDate, endDate, periodLabel;
+    if (typeof startDateStr === 'number' || (typeof startDateStr === 'string' && !startDateStr.includes('-'))) {
+        // Chamada legada: generatePDFReport(month, year)
+        const month = Number(startDateStr);
+        const year  = Number(endDateStr);
+        startDate = new Date(year, month, 1);
+        endDate   = new Date(year, month + 1, 0);
+        const monthNames = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+        periodLabel = `${monthNames[month]} / ${year}`;
+    } else {
+        startDate = new Date(startDateStr + 'T00:00:00');
+        endDate   = new Date(endDateStr   + 'T23:59:59');
+        const fmt = (d) => d.toLocaleDateString('pt-BR');
+        periodLabel = `${fmt(startDate)} a ${fmt(endDate)}`;
+    }
 
-    // Filter txs for the selected month/year (exclude deleted)
+    // Filter txs for the selected period (exclude deleted)
     const txs = allTxs.filter(t => {
         if (t.deleted) return false;
-        const d = new Date(t.date);
-        return d.getMonth() === Number(month) && d.getFullYear() === Number(year);
+        const d = new Date(t.date + (t.date.includes('T') ? '' : 'T12:00:00'));
+        return d >= startDate && d <= endDate;
     });
 
     const cardNames = (masterConfig && masterConfig.cards || []).map(c => c.name.toLowerCase().trim());
@@ -738,16 +1284,28 @@ async function generatePDFReport(month, year) {
     const incomes = txs.filter(t => t.type === 'income' && t.category !== 'Pagamento de Fatura');
     const totalIncomes = incomes.reduce((s, t) => s + t.amount, 0);
 
-    // Saídas (Pago): despesas que não são cartão + pagamentos de fatura
+    // Saídas (Pago): despesas em dinheiro/débito que não são cartão e NÃO são Pagamento de Fatura
     const paidExpenses = txs.filter(t => 
-        (t.type === 'expense' && !isCard(t)) || 
-        t.category === 'Pagamento de Fatura'
+        t.type === 'expense' && !isCard(t) && t.category !== 'Pagamento de Fatura'
     );
     const totalPaid = paidExpenses.reduce((s, t) => s + t.amount, 0);
 
     // Compras no Cartão (A pagar): despesas no cartão que não são pagamento de fatura
     const cardExpenses = txs.filter(t => t.type === 'expense' && isCard(t) && t.category !== 'Pagamento de Fatura');
-    const totalCard = cardExpenses.reduce((s, t) => s + t.amount, 0);
+    const totalCardRaw = cardExpenses.reduce((s, t) => s + t.amount, 0);
+
+    // Desconta pagamentos de fatura acumulados para refletir o saldo real "A Pagar"
+    const allTimeCardExpReport = allTxs
+        .filter(t => isCard(t) && t.type === 'expense' && t.category !== 'Pagamento de Fatura')
+        .reduce((s, t) => s + t.amount, 0);
+    const allTimeFaturaReport = allTxs
+        .filter(t => t.category === 'Pagamento de Fatura')
+        .reduce((s, t) => s + t.amount, 0);
+    const netCardReport = Math.max(0, allTimeCardExpReport - allTimeFaturaReport);
+    const totalCard = Math.min(totalCardRaw, netCardReport);
+
+    // Total geral de despesas = dinheiro/débito + cartão líquido
+    const totalAllExpenses = totalPaid + totalCard;
 
     const netBalance = totalIncomes - totalPaid;
 
@@ -820,7 +1378,7 @@ async function generatePDFReport(month, year) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Relatório Financeiro - ${monthName} de ${year}</title>
+    <title>Relatório Financeiro - ${periodLabel}</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap');
         body { font-family: 'Outfit', 'Inter', sans-serif; color: #1e293b; padding: 30px; background: #ffffff; margin: 0; }
@@ -828,7 +1386,7 @@ async function generatePDFReport(month, year) {
         .header-title h1 { margin: 0; font-size: 24px; font-weight: 800; color: #0f172a; }
         .header-title p { margin: 5px 0 0 0; color: #64748b; font-size: 14px; font-weight: 500; }
         .header-meta { text-align: right; font-size: 12px; color: #64748b; }
-        .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 30px; }
+        .summary-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 30px; }
         .summary-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 15px; }
         .summary-card label { display: block; font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; }
         .summary-card span { display: block; font-size: 18px; font-weight: 800; color: #0f172a; }
@@ -861,7 +1419,7 @@ async function generatePDFReport(month, year) {
     <div class="header">
         <div class="header-title">
             <h1>Relatório Financeiro</h1>
-            <p>Família: <strong>${familyName}</strong> • Período: <strong>${monthName} / ${year}</strong></p>
+            <p>Família: <strong>${familyName}</strong> • Período: <strong>${periodLabel}</strong></p>
         </div>
         <div class="header-meta">
             <p>Gerado em: ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}</p>
@@ -870,10 +1428,12 @@ async function generatePDFReport(month, year) {
     </div>
     <div class="summary-grid">
         <div class="summary-card inflow"><label>Receitas (Entradas)</label><span>${formatCurrencyLocal(totalIncomes)}</span></div>
-        <div class="summary-card outflow"><label>Despesas Pagas</label><span>${formatCurrencyLocal(totalPaid)}</span></div>
-        <div class="summary-card balance"><label>Saldo Líquido</label><span class="${netBalance >= 0 ? 'positive' : 'negative'}">${formatCurrencyLocal(netBalance)}</span></div>
+        <div class="summary-card outflow"><label>Despesas Pagas (Dinheiro/Débito)</label><span>${formatCurrencyLocal(totalPaid)}</span></div>
         <div class="summary-card"><label>Compras no Cartão (A Pagar)</label><span style="color: #4f46e5;">${formatCurrencyLocal(totalCard)}</span></div>
+        <div class="summary-card outflow" style="border:2px solid #dc2626;"><label>Total de Despesas ★</label><span>${formatCurrencyLocal(totalAllExpenses)}</span></div>
+        <div class="summary-card balance"><label>Saldo Líquido</label><span class="${netBalance >= 0 ? 'positive' : 'negative'}">${formatCurrencyLocal(netBalance)}</span></div>
     </div>
+    <p style="font-size:11px; color:#64748b; margin:-20px 0 25px; text-align:right;">★ Total de Despesas = Despesas Pagas + Cartão (equivalente ao valor exibido na tela)</p>
     <h2 class="section-title">🟢 Receitas (Tudo que entrou)</h2>
     <table><thead><tr><th style="width:12%">Data</th><th style="width:38%">Descrição</th><th style="width:20%">Categoria</th><th style="width:15%">Membro / Tipo</th><th style="width:15%" class="text-right">Valor</th></tr></thead><tbody>${renderTableRows(sortedIncomes, false)}</tbody></table>
     <h2 class="section-title">🔴 Despesas Pagas (Tudo que foi pago)</h2>
@@ -886,10 +1446,10 @@ async function generatePDFReport(month, year) {
 
     // ── Exibição universal: modal full-screen dentro do próprio app ──────────
     // Funciona em iOS Safari, Android, Desktop — sem depender de window.open() ou Blob URL
-    _showReportModal(htmlContent, monthName, year);
+    _showReportModal(htmlContent, periodLabel);
 }
 
-function _showReportModal(htmlContent, monthName, year) {
+function _showReportModal(htmlContent, periodLabel) {
     // Remove modal anterior se existir
     const existing = document.getElementById('pdf-report-modal');
     if (existing) existing.remove();
@@ -913,7 +1473,7 @@ function _showReportModal(htmlContent, monthName, year) {
             flex-shrink: 0;
         ">
             <span style="color:#fff; font-weight:700; font-size:0.95rem;">
-                📄 Relatório — ${monthName}/${year}
+                📄 Relatório — ${periodLabel}
             </span>
             <div style="display:flex; gap:8px; align-items:center;">
                 <button id="pdf-btn-print" style="
@@ -957,7 +1517,7 @@ function _showReportModal(htmlContent, monthName, year) {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `relatorio-${monthName}-${year}.html`;
+            a.download = `relatorio-${(periodLabel || 'periodo').replace(/[^a-zA-Z0-9]/g, '_')}.html`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -1064,12 +1624,28 @@ async function renderDashboard() {
     animateValue(savingsTotalBalanceEl, totalSavings);
     
     // Resumo de Receitas/Despesas totais do mês (D+V)
-    // Nota: Exclui pagamentos de fatura do total de despesas para evitar contagem dupla
-    // (as compras do cartão já estão em cardExpenseMonth; o pagamento da fatura é apenas transferência)
     const cashExpenseMonthNoFatura = cashTxsMonth.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura').reduce((s,t) => s + t.amount, 0);
     const totalIncomeMonth = cashIncomeMonth + valeIncomeMonth + cardIncomeMonth;
-    const totalExpenseMonth = cashExpenseMonthNoFatura + valeExpenseMonth + cardExpenseMonth;
-    
+
+    // ── Saldo líquido do cartão ──────────────────────────────────────────────
+    // Ao pagar a fatura, as compras do cartão devem «sair» das despesas.
+    // Calculamos o total acumulado (toda a história) de compras no cartão e
+    // subtraímos todos os pagamentos de fatura já registrados.
+    // O resultado (netCardOutstanding) limita a contribuição do cartão ao
+    // total de despesas exibido — quando fatura é paga, o valor diminui.
+    const allTimeCardExpTotal = allTxs
+        .filter(t => isCard(t) && t.type === 'expense' && t.category !== 'Pagamento de Fatura')
+        .reduce((s, t) => s + t.amount, 0);
+    const allTimeFaturaTotal = allTxs
+        .filter(t => t.category === 'Pagamento de Fatura')
+        .reduce((s, t) => s + t.amount, 0);
+    const netCardOutstanding = Math.max(0, allTimeCardExpTotal - allTimeFaturaTotal);
+    // Usa o menor entre as compras do mês e o saldo devedor líquido total
+    const effectiveCardExpenseMonth = Math.min(cardExpenseMonth, netCardOutstanding);
+    // ────────────────────────────────────────────────────────────────────────
+
+    const totalExpenseMonth = cashExpenseMonthNoFatura + valeExpenseMonth + effectiveCardExpenseMonth;
+
     animateValue(document.getElementById('total-income'), totalIncomeMonth);
     animateValue(document.getElementById('total-expense'), totalExpenseMonth);
 
@@ -1654,6 +2230,9 @@ function setupMasterPanel() {
             if (document.getElementById('master-weekly-savings-goal')) {
                 document.getElementById('master-weekly-savings-goal').value = master.weeklySavingsGoal || '';
             }
+            // Carregar número do WhatsApp
+            const waInput = document.getElementById('master-whatsapp-number');
+            if (waInput) waInput.value = master.whatsappContact || '';
             const licenseInput = document.getElementById('master-license-expires');
             const datePicker = document.getElementById('master-license-date-picker');
             if (licenseInput) {
@@ -1738,6 +2317,28 @@ function setupMasterPanel() {
             setTimeout(() => { btn.innerHTML = oldHtml; lucide.createIcons(); }, 2000);
         }
     };
+
+    // Salvar WhatsApp de contato
+    const btnSaveWa = document.getElementById('btn-save-whatsapp');
+    if (btnSaveWa) {
+        btnSaveWa.onclick = async () => {
+            const num = (document.getElementById('master-whatsapp-number').value || '').replace(/\D/g, '');
+            const oldHtml = btnSaveWa.innerHTML;
+            btnSaveWa.innerHTML = '<i data-lucide="loader" class="spin"></i>';
+            lucide.createIcons();
+            try {
+                const master = await db.getMaster();
+                master.whatsappContact = num;
+                await db.saveMaster(master);
+                btnSaveWa.innerHTML = '<i data-lucide="check"></i>';
+                const status = document.getElementById('master-whatsapp-status');
+                if (status) { status.style.display = 'block'; setTimeout(() => { status.style.display = 'none'; }, 3000); }
+            } catch(e) {
+                btnSaveWa.innerHTML = '<i data-lucide="x"></i>';
+            }
+            setTimeout(() => { btnSaveWa.innerHTML = oldHtml; lucide.createIcons(); }, 2000);
+        };
+    }
 
     const btnSaveWeekly = document.getElementById('btn-save-weekly-savings-goal');
     if (btnSaveWeekly) {
@@ -1850,8 +2451,19 @@ function setupMasterPanel() {
     }
 
     async function renderSuperadminPanel() {
-        const familyListContainer = document.getElementById('sa-family-list');
+        const familyListContainer = document.getElementById('sa-family-table-body');
         if (!familyListContainer) return;
+
+        // Carregar número do WhatsApp de suporte global
+        const supportWaInput = document.getElementById('sa-support-whatsapp');
+        if (supportWaInput) {
+            try {
+                const supportPhone = await db.getGlobalSupportWhatsApp();
+                supportWaInput.value = supportPhone || '';
+            } catch (e) {
+                console.error('Erro ao buscar whatsapp de suporte global:', e);
+            }
+        }
 
         let families = [];
         let users = [];
@@ -1862,7 +2474,7 @@ function setupMasterPanel() {
             ]);
         } catch (e) {
             console.error(e);
-            familyListContainer.innerHTML = `<li style="padding: 1rem; color: var(--accent-red); font-size: 0.85rem;">Erro ao carregar: ${e.message}</li>`;
+            familyListContainer.innerHTML = `<tr><td colspan="5" style="padding: 1rem; color: var(--accent-red); font-size: 0.85rem; text-align:center;">Erro ao carregar: ${e.message}</td></tr>`;
             return;
         }
 
@@ -1886,7 +2498,7 @@ function setupMasterPanel() {
             document.getElementById('metric-blocked-licenses').textContent = blockedOrExpired;
 
             if (filtered.length === 0) {
-                familyListContainer.innerHTML = `<li style="padding: 1rem; text-align: center; color: var(--text-secondary); font-size: 0.85rem;">Nenhuma família encontrada</li>`;
+                familyListContainer.innerHTML = `<tr><td colspan="5" style="padding: 1rem; text-align: center; color: var(--text-secondary); font-size: 0.85rem;">Nenhuma família encontrada</td></tr>`;
                 return;
             }
 
@@ -1924,89 +2536,102 @@ function setupMasterPanel() {
                 }
 
                 return `
-                <li class="sa-family-item" style="padding: 0.75rem; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 0.5rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                        <div>
-                            <strong style="color: #fff; font-size: 0.95rem; display: block;">${f.name || 'Sem nome'}</strong>
-                            <span style="display: block; font-size: 0.75rem; color: var(--text-secondary);">${f.adminEmail || f.familyId}</span>
-                        </div>
-                        ${statusBadge}
-                    </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; color: var(--text-secondary);">
-                        <span>Expira: <strong style="color: ${daysLeft <= 5 ? '#f43f5e' : daysLeft <= 15 ? '#fbbf24' : '#e2e8f0'}">${f.expiresAt ? formatDateBR(f.expiresAt) : 'N/A'}</strong></span>
-                        ${daysLeftBadge}
-                    </div>
-                    <!-- Quick actions bar -->
-                    <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.25rem;">
-                        <!-- Renovar por dias -->
-                        <div style="display: flex; align-items: center; gap: 0.25rem; background: rgba(0,0,0,0.3); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); flex: 1; min-width: 140px;">
-                            <input type="number" class="sa-days-input" placeholder="Dias" min="1" step="1" style="width: 44px; background: transparent; border: none; color: #fff; font-size: 0.75rem; text-align: center;" value="30">
-                            <button class="sa-btn-extend text-btn" data-family-id="${f.familyId}" data-expires-at="${f.expiresAt || today}" style="font-size: 0.75rem; color: var(--accent-blue); font-weight: bold; padding: 0; background: none; border: none; cursor: pointer;">+dias</button>
-                            <span style="color:rgba(255,255,255,0.2);">|</span>
-                            <input type="date" class="sa-date-input" style="background: transparent; border: none; color: #94a3b8; font-size: 0.72rem; cursor: pointer; width: 110px;" title="Definir data exata" value="${f.expiresAt || ''}">
-                            <button class="sa-btn-set-date text-btn" data-family-id="${f.familyId}" style="font-size: 0.72rem; color: #4ade80; font-weight: bold; padding: 0; background: none; border: none; cursor: pointer;" title="Salvar data exata">✓</button>
-                        </div>
-                        <!-- Bloquear/Desbloquear -->
-                        <button class="sa-btn-toggle-status text-btn" data-family-id="${f.familyId}" data-status="${f.status || 'active'}" style="font-size: 0.75rem; border: 1px solid ${isBlocked ? 'rgba(74,222,128,0.3)' : 'rgba(244,63,94,0.3)'}; border-radius: 6px; padding: 0.2rem 0.5rem; background: ${isBlocked ? 'rgba(74,222,128,0.1)' : 'rgba(244,63,94,0.1)'}; color: ${isBlocked ? '#4ade80' : '#f43f5e'}; cursor: pointer;">
-                            ${isBlocked ? '🔓 Desbloquear' : '🔒 Bloquear'}
-                        </button>
-                        <!-- Notificar WhatsApp -->
-                        ${f.whatsapp ? `<button class="sa-btn-notify text-btn" data-family-id="${f.familyId}" data-whatsapp="${f.whatsapp}" data-name="${f.name || ''}" data-days="${daysLeft}" style="font-size: 0.75rem; border: 1px solid rgba(37,211,102,0.3); border-radius: 6px; padding: 0.2rem 0.5rem; background: rgba(37,211,102,0.1); color: #25d366; cursor: pointer;" title="Enviar aviso de vencimento no WhatsApp">📱 Notificar</button>` : ''}
-                        <!-- Excluir -->
-                        <button class="sa-btn-delete text-btn" data-family-id="${f.familyId}" style="font-size: 0.75rem; border: 1px solid rgba(244,63,94,0.3); border-radius: 6px; padding: 0.2rem 0.5rem; background: rgba(244,63,94,0.1); color: #f43f5e; cursor: pointer;" title="Excluir Família">
-                            <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i>
-                        </button>
-                    </div>
+                <tr>
+                    <!-- Cliente -->
+                    <td>
+                        <strong style="color: #fff; font-size: 0.95rem; display: block;">${f.name || 'Sem nome'}</strong>
+                        <span style="display: block; font-size: 0.75rem; color: var(--text-secondary);">${f.adminEmail || f.familyId}</span>
+                        ${f.whatsapp ? `<span style="font-size:0.7rem; color:var(--text-muted);"><i data-lucide="phone" style="width:10px;height:10px;margin-right:2px;"></i>${f.whatsapp}</span>` : ''}
+                    </td>
 
-                    <!-- Nested Members List -->
-                    <div class="sa-family-members" style="margin-top: 0.5rem; padding: 0.5rem; background: rgba(0,0,0,0.2); border-radius: 8px; border: 1px solid rgba(255,255,255,0.05);">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
-                            <span style="font-size: 0.72rem; font-weight: bold; color: var(--text-muted); text-transform: uppercase;">E-mails / Acessos:</span>
-                            <button class="sa-btn-add-member text-btn" data-family-id="${f.familyId}" style="font-size: 0.7rem; color: var(--accent-blue); padding: 0 0.25rem; background: none; border: none; cursor: pointer; display: flex; align-items: center; gap: 2px;">
-                                <i data-lucide="plus-circle" style="width: 12px; height: 12px;"></i> Add E-mail
-                            </button>
+                    <!-- Status / Contrato -->
+                    <td>
+                        <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
+                            ${statusBadge}
+                            ${(() => {
+                                const directLink = `${window.location.origin}${window.location.pathname}?contrato=${encodeURIComponent(f.familyId)}`;
+                                if (f.contractSigned) {
+                                    const signDate = f.contractSignedAt ? formatDateBR(f.contractSignedAt.split('T')[0]) : 'N/A';
+                                    return `<button class="sa-btn-view-contract text-btn" data-family-id="${f.familyId}" style="color: var(--accent-blue); padding: 0; background: none; border: none; cursor: pointer; font-size: 0.65rem; font-weight: bold; text-decoration: underline;" title="Assinado por ${f.contractName} (CPF: ${f.contractCpf}) em ${signDate}">[Ver Contrato]</button>`;
+                                } else {
+                                    return `<button class="sa-btn-copy-link text-btn" data-link="${directLink}" style="color: #38bdf8; border: 1px solid rgba(56,189,248,0.2); border-radius: 4px; padding: 2px 4px; background: rgba(56,189,248,0.05); cursor: pointer; font-size: 0.65rem; display: inline-flex; align-items: center; gap: 2px;" title="Copiar link direto para assinatura no WhatsApp">
+                                        <i data-lucide="copy" style="width: 10px; height: 10px;"></i> Sem Contrato
+                                    </button>`;
+                                }
+                            })()}
                         </div>
-                        <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem;">
+                    </td>
+
+                    <!-- Licença -->
+                    <td>
+                        <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem;">
+                            <span style="color: ${daysLeft <= 5 ? '#f43f5e' : daysLeft <= 15 ? '#fbbf24' : '#e2e8f0'}; font-weight:600;">${f.expiresAt ? formatDateBR(f.expiresAt) : 'N/A'}</span>
+                            ${daysLeftBadge}
+                        </div>
+                    </td>
+
+                    <!-- Membros / Acessos -->
+                    <td>
+                        <div style="display:flex; flex-direction:column; gap:4px; min-width:180px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span style="font-size:0.65rem; color:var(--text-muted); font-weight:600; text-transform:uppercase;">${familyUsers.length + pendingEmails.length} Acessos</span>
+                                <button class="sa-btn-add-member text-btn" data-family-id="${f.familyId}" style="font-size:0.65rem; color:var(--accent-blue); padding:0; background:none; border:none; cursor:pointer; display:flex; align-items:center; gap:2px;"><i data-lucide="plus" style="width:12px;height:12px;"></i>Add</button>
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:4px; max-height:85px; overflow-y:auto; padding-right:4px;">
                             ${
                                 familyUsers.map(u => {
                                     const uBlocked = u.status === 'blocked';
                                     return `
-                                    <li style="font-size: 0.75rem; display: flex; justify-content: space-between; align-items: center; padding: 0.25rem; border-bottom: 1px solid rgba(255,255,255,0.03);">
-                                        <div style="display: flex; flex-direction: column;">
-                                            <span style="color: #fff; font-weight: 500;">${u.name || 'Sem nome'} (${u.role})</span>
-                                            <span style="color: var(--text-secondary); font-size: 0.7rem;">${u.email}</span>
-                                            <span style="color: ${uBlocked ? '#f43f5e' : '#4ade80'}; font-size: 0.65rem; font-weight: 600;">${uBlocked ? 'Bloqueado' : 'Ativo'}</span>
+                                    <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); border-radius:4px; padding:3px 4px; border:1px solid rgba(255,255,255,0.02);">
+                                        <div style="display:flex; flex-direction:column; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100px;">
+                                            <span style="font-size:0.65rem; color:#fff;" title="${u.name || 'Sem nome'}">${u.name || 'Sem nome'}</span>
+                                            <span style="font-size:0.6rem; color:var(--text-secondary);" title="${u.email}">${u.email}</span>
                                         </div>
-                                        <div style="display: flex; gap: 0.25rem;">
-                                            <button class="sa-member-btn-password text-btn" data-email="${u.email}" style="font-size: 0.65rem; color: #38bdf8; border: 1px solid rgba(56,189,248,0.2); padding: 2px 4px; border-radius: 4px; background: rgba(56,189,248,0.05);" title="Alterar Senha"><i data-lucide="key" style="width: 10px; height: 10px;"></i></button>
-                                            <button class="sa-member-btn-toggle text-btn" data-email="${u.email}" data-status="${u.status || 'active'}" style="font-size: 0.65rem; color: ${uBlocked ? '#4ade80' : '#f43f5e'}; border: 1px solid ${uBlocked ? 'rgba(74,222,128,0.2)' : 'rgba(244,63,94,0.2)'}; padding: 2px 4px; border-radius: 4px; background: ${uBlocked ? 'rgba(74,222,128,0.05)' : 'rgba(244,63,94,0.05)'};">${uBlocked ? 'Desbloq.' : 'Bloquear'}</button>
-                                            <button class="sa-member-btn-delete text-btn" data-email="${u.email}" data-family-id="${f.familyId}" style="font-size: 0.65rem; color: #f43f5e; border: 1px solid rgba(244,63,94,0.2); padding: 2px 4px; border-radius: 4px; background: rgba(244,63,94,0.05);" title="Excluir Acesso"><i data-lucide="trash-2" style="width: 10px; height: 10px;"></i></button>
+                                        <div style="display:flex; gap:2px;">
+                                            <button class="sa-member-btn-password text-btn" data-email="${u.email}" style="font-size:0.6rem; color:#38bdf8; background:none; border:none; padding:2px; cursor:pointer;" title="Alterar Senha"><i data-lucide="key" style="width:12px;height:12px;"></i></button>
+                                            <button class="sa-member-btn-toggle text-btn" data-email="${u.email}" data-status="${u.status || 'active'}" style="font-size:0.6rem; color:${uBlocked ? '#4ade80' : '#f43f5e'}; background:none; border:none; padding:2px; cursor:pointer;" title="${uBlocked ? 'Desbloquear' : 'Bloquear'}"><i data-lucide="${uBlocked ? 'unlock' : 'lock'}" style="width:12px;height:12px;"></i></button>
+                                            <button class="sa-member-btn-delete text-btn" data-email="${u.email}" data-family-id="${f.familyId}" style="font-size:0.6rem; color:#f43f5e; background:none; border:none; padding:2px; cursor:pointer;" title="Excluir"><i data-lucide="trash-2" style="width:12px;height:12px;"></i></button>
                                         </div>
-                                    </li>
+                                    </div>
                                     `;
                                 }).join('')
                             }
                             ${
-                                pendingEmails.map(email => {
-                                    return `
-                                    <li style="font-size: 0.75rem; display: flex; justify-content: space-between; align-items: center; padding: 0.25rem; border-bottom: 1px solid rgba(255,255,255,0.03);">
-                                        <div style="display: flex; flex-direction: column;">
-                                            <span style="color: var(--text-muted); font-weight: 500; font-style: italic;">Convidado (Pendente)</span>
-                                            <span style="color: var(--text-secondary); font-size: 0.7rem;">${email}</span>
-                                        </div>
-                                        <div>
-                                            <button class="sa-pending-btn-delete text-btn" data-email="${email}" data-family-id="${f.familyId}" style="font-size: 0.65rem; color: #f43f5e; border: 1px solid rgba(244,63,94,0.2); padding: 2px 4px; border-radius: 4px; background: rgba(244,63,94,0.05);" title="Excluir Convite"><i data-lucide="trash-2" style="width: 10px; height: 10px;"></i></button>
-                                        </div>
-                                    </li>
-                                    `;
-                                }).join('')
+                                pendingEmails.map(email => `
+                                    <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); border-radius:4px; padding:3px 4px; border:1px solid rgba(255,255,255,0.02);">
+                                        <span style="font-size:0.6rem; color:var(--text-muted); font-style:italic; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:130px;" title="${email}">${email} (Pend.)</span>
+                                        <button class="sa-pending-btn-delete text-btn" data-email="${email}" data-family-id="${f.familyId}" style="font-size:0.6rem; color:#f43f5e; background:none; border:none; padding:2px; cursor:pointer;" title="Excluir Convite"><i data-lucide="trash-2" style="width:12px;height:12px;"></i></button>
+                                    </div>
+                                `).join('')
                             }
-                            ${
-                                (familyUsers.length === 0 && pendingEmails.length === 0) ? `<li style="font-size: 0.7rem; color: var(--text-muted); text-align: center; font-style: italic; padding: 0.25rem;">Nenhum e-mail ou membro.</li>` : ''
-                            }
-                        </ul>
-                    </div>
-                </li>
+                            </div>
+                        </div>
+                    </td>
+
+                    <!-- Ações -->
+                    <td>
+                        <div class="master-actions-col">
+                            <div style="display:flex; align-items:center; background:rgba(0,0,0,0.3); border:1px solid var(--border-glass); border-radius:6px; overflow:hidden;">
+                                <input type="number" class="sa-days-input" placeholder="Dias" min="1" step="1" value="30" style="width:36px; background:transparent; border:none; color:#fff; font-size:0.75rem; text-align:center; padding:2px;">
+                                <button class="sa-btn-extend text-btn" data-family-id="${f.familyId}" data-expires-at="${f.expiresAt || today}" style="background:rgba(56,189,248,0.1); color:#38bdf8; font-size:0.75rem; font-weight:700; border:none; cursor:pointer; padding:2px 6px;" title="Renovar + dias">+d</button>
+                            </div>
+                            <div style="display:flex; align-items:center; background:rgba(0,0,0,0.3); border:1px solid var(--border-glass); border-radius:6px; overflow:hidden;">
+                                <input type="date" class="sa-date-input" style="background:transparent; border:none; color:#94a3b8; font-size:0.7rem; cursor:pointer; width:100px; padding:2px;" title="Definir data exata" value="${f.expiresAt || ''}">
+                                <button class="sa-btn-set-date text-btn" data-family-id="${f.familyId}" style="background:rgba(74,222,128,0.1); color:#4ade80; font-size:0.75rem; font-weight:700; border:none; cursor:pointer; padding:2px 6px;" title="Salvar data exata">✓</button>
+                            </div>
+                            
+                            <div style="width: 100%; height: 2px;"></div> <!-- Quebra visual -->
+
+                            <button class="master-action-btn ${isBlocked ? 'success' : 'danger'} sa-btn-toggle-status" data-family-id="${f.familyId}" data-status="${f.status || 'active'}" title="${isBlocked ? 'Desbloquear Cliente' : 'Bloquear Cliente'}">
+                                <i data-lucide="${isBlocked ? 'unlock' : 'lock'}" style="width:14px;height:14px;"></i>
+                            </button>
+                            ${f.whatsapp ? `<button class="master-action-btn success sa-btn-notify" data-family-id="${f.familyId}" data-whatsapp="${f.whatsapp}" data-name="${f.name || ''}" data-days="${daysLeft}" title="Notificar Vencimento no WhatsApp"><i data-lucide="message-circle" style="width:14px;height:14px;"></i></button>` : ''}
+                            <button class="master-action-btn danger sa-btn-delete" data-family-id="${f.familyId}" title="Excluir Cliente Permanentemente">
+                                <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
                 `;
             }).join('');
 
@@ -2168,6 +2793,51 @@ function setupMasterPanel() {
                 };
             });
 
+            // Copiar link de assinatura do contrato
+            familyListContainer.querySelectorAll('.sa-btn-copy-link').forEach(btn => {
+                btn.onclick = (e) => {
+                    const link = btn.getAttribute('data-link');
+                    navigator.clipboard.writeText(link).then(() => {
+                        alert('Link de assinatura do contrato copiado para a área de transferência! Envie para o cliente via WhatsApp.');
+                    }).catch(err => {
+                        alert('Erro ao copiar link: ' + err);
+                    });
+                };
+            });
+
+            // Visualizar contrato assinado no modal
+            familyListContainer.querySelectorAll('.sa-btn-view-contract').forEach(btn => {
+                btn.onclick = () => {
+                    const familyId = btn.getAttribute('data-family-id');
+                    const family = families.find(f => f.familyId === familyId);
+                    if (family) {
+                        _selectedContractFamily = family;
+                        
+                        const signedTextEl = document.getElementById('signed-contract-content');
+                        if (signedTextEl) signedTextEl.innerText = family.contractText || '';
+
+                        const nameEl = document.getElementById('vc-name');
+                        const cpfEl = document.getElementById('vc-cpf');
+                        const emailEl = document.getElementById('vc-email');
+                        const dateEl = document.getElementById('vc-date');
+                        const ipEl = document.getElementById('vc-ip');
+
+                        if (nameEl) nameEl.textContent = family.contractName || '';
+                        if (cpfEl) cpfEl.textContent = family.contractCpf || '';
+                        if (emailEl) emailEl.textContent = family.adminEmail || family.familyId || '';
+                        if (dateEl) {
+                            dateEl.textContent = family.contractSignedAt 
+                                ? new Date(family.contractSignedAt).toLocaleString('pt-BR') 
+                                : 'N/A';
+                        }
+                        if (ipEl) ipEl.textContent = family.contractIp || '';
+
+                        const modal = document.getElementById('modal-view-contract');
+                        if (modal) modal.classList.add('active');
+                    }
+                };
+            });
+
             lucide.createIcons();
         };
 
@@ -2233,6 +2903,37 @@ function setupMasterPanel() {
                 }
                 if (errEl) setTimeout(() => errEl.classList.add('hidden'), 4000);
             }
+        };
+    }
+
+    // Salvar WhatsApp de suporte global (Superadmin)
+    const btnSaveSaSupportWa = document.getElementById('btn-sa-save-support-whatsapp');
+    if (btnSaveSaSupportWa) {
+        btnSaveSaSupportWa.onclick = async () => {
+            const inputEl = document.getElementById('sa-support-whatsapp');
+            if (!inputEl) return;
+            const num = inputEl.value.replace(/\D/g, '');
+            if (!num) return alert('Por favor, insira um número válido (apenas números com DDD).');
+
+            const oldHtml = btnSaveSaSupportWa.innerHTML;
+            btnSaveSaSupportWa.innerHTML = '<i data-lucide="loader" class="spin"></i>';
+            lucide.createIcons();
+
+            try {
+                const success = await db.saveGlobalSupportWhatsApp(num);
+                if (success) {
+                    btnSaveSaSupportWa.innerHTML = '<i data-lucide="check"></i>';
+                    alert('WhatsApp de suporte atualizado com sucesso!');
+                    await updateSupportWhatsAppLinks();
+                } else {
+                    btnSaveSaSupportWa.innerHTML = '<i data-lucide="x"></i>';
+                    alert('Erro ao salvar no servidor.');
+                }
+            } catch (e) {
+                btnSaveSaSupportWa.innerHTML = '<i data-lucide="x"></i>';
+                alert('Erro ao salvar: ' + e.message);
+            }
+            setTimeout(() => { btnSaveSaSupportWa.innerHTML = oldHtml; lucide.createIcons(); }, 2000);
         };
     }
 }
@@ -2503,6 +3204,15 @@ function setupGlobalEvents() {
             document.getElementById('modal-goal').classList.add('active');
         };
     }
+
+    const btnPrintContract = document.getElementById('btn-print-contract');
+    if (btnPrintContract) {
+        btnPrintContract.onclick = () => {
+            if (_selectedContractFamily) {
+                printSignedContract(_selectedContractFamily);
+            }
+        };
+    }
 }
 
 function setupNavigation() {
@@ -2546,19 +3256,27 @@ function setupCardFilter() {
     selAcc.onchange = async (e) => { currentCardFilter = e.target.value; await renderCardView(false); };
 }
 
+function normalizeString(str) {
+    return str ? str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim() : '';
+}
+
 // Helper: Extract unique card identifiers from a list of transactions
-function extractUniqueCardIds(txs) {
+function extractUniqueCardIds(txs, registeredCards = []) {
     const ids = new Set();
+    const getCanonical = (name) => {
+        const clean = name.trim();
+        const found = registeredCards.find(c => c && c.name && normalizeString(c.name) === normalizeString(clean));
+        return found ? found.name.trim() : clean;
+    };
     txs.forEach(t => {
         const desc = (t.description || '').replace(/\s*\[imp:[^\]]+\]/gi, '');
         const match = desc.match(/\[conta:\s*([^\]]+)\]/i);
         if (match) {
-            ids.add(match[1].trim());
+            ids.add(getCanonical(match[1]));
         }
     });
     return ids;
 }
-
 async function renderCardView(updateFilterOptions = true) {
     const [allTxs, familyMembers, masterConfig] = await Promise.all([
         db.getTransactions(),
@@ -2589,7 +3307,7 @@ async function renderCardView(updateFilterOptions = true) {
 
     // Extrair contas únicas se precisarmos atualizar o select
     if (updateFilterOptions) {
-        const accSet = extractUniqueCardIds(allCardTxs);
+        const accSet = extractUniqueCardIds(allCardTxs, masterConfig && masterConfig.cards || []);
         // Consolida cartões cadastrados também
         if (masterConfig && masterConfig.cards) {
             masterConfig.cards.forEach(c => {
@@ -2608,11 +3326,11 @@ async function renderCardView(updateFilterOptions = true) {
         }
     }
 
-    // Aplica o filtro de cartão se houver
+    // Aplica o filtro de cartão se houver (comparação insensível a maiúsculas/minúsculas)
     const applyAccountFilter = (txs) => currentCardFilter 
         ? txs.filter(t => {
             const m = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
-            return m && m[1].trim() === currentCardFilter;
+            return m && normalizeString(m[1]) === normalizeString(currentCardFilter);
         })
         : txs;
 
@@ -2661,24 +3379,44 @@ async function renderCardView(updateFilterOptions = true) {
             breakdownEl.innerHTML = '';
         } else {
             const cardBalances = [];
-            const accSet = extractUniqueCardIds(allCardTxs);
-            if (masterConfig && masterConfig.cards) {
-                masterConfig.cards.forEach(c => {
-                    if (c && c.name) accSet.add(c.name.trim());
-                });
+            const registeredCards = masterConfig && masterConfig.cards || [];
+            const getCanonicalCardName = (name) => {
+                const clean = name.trim();
+                const found = registeredCards.find(c => c && c.name && normalizeString(c.name) === normalizeString(clean));
+                return found ? found.name.trim() : clean;
+            };
+
+            const accSet = new Set();
+            let hasGenericTxs = false;
+            allCardTxs.forEach(t => {
+                const m = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
+                if (m) {
+                    accSet.add(getCanonicalCardName(m[1]));
+                } else {
+                    hasGenericTxs = true;
+                }
+            });
+            registeredCards.forEach(c => {
+                if (c && c.name) accSet.add(c.name.trim());
+            });
+            if (hasGenericTxs) {
+                accSet.add('');
             }
 
             Array.from(accSet).forEach(cardName => {
                 const cardAccumTxs = accumTxs.filter(t => {
                     const m = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
-                    return m && m[1].trim() === cardName;
+                    if (cardName === '') {
+                        return !m;
+                    }
+                    return m && normalizeString(m[1]) === normalizeString(cardName);
                 });
                 const cardPayments = cardAccumTxs.filter(t => t.category === 'Pagamento de Fatura' || t.type === 'income');
                 const cardExpenses = cardAccumTxs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura');
                 const cardOwes = cardExpenses.reduce((s, t) => s + t.amount, 0) - cardPayments.reduce((s, t) => s + t.amount, 0);
                 
                 if (cardOwes !== 0 || cardExpenses.length > 0) {
-                    cardBalances.push({ name: cardName, owes: cardOwes });
+                    cardBalances.push({ name: cardName || 'Outros / Sem Cartão', owes: cardOwes });
                 }
             });
 
@@ -2711,8 +3449,9 @@ async function renderCardView(updateFilterOptions = true) {
         btnPay.onclick = () => {
             const amt = Math.max(0, owes);
             if (amt === 0) {
-                alert('A fatura até este mês já está paga ou zerada!');
-                return;
+                if (!confirm('A fatura até este mês já está paga ou zerada. Deseja registrar um pagamento avulso/adicional mesmo assim?')) {
+                    return;
+                }
             }
             openMultiPayModal(amt, allCardTxs, accumTxs, currentCardFilter);
         };
@@ -2795,23 +3534,35 @@ async function openMultiPayModal(invoiceTotal, allCardTxs, accumTxs, activeCardF
         const mm = String(today.getMonth() + 1).padStart(2, '0');
         const dd = String(today.getDate()).padStart(2, '0');
         dateInput.value = `${yyyy}-${mm}-${dd}`;
-        dateInput.min = `${yyyy}-${mm}-${dd}`;
     }
 
     const master = await db.getMaster();
+    const registeredCards = master && master.cards || [];
+    const getCanonicalCardName = (name) => {
+        const clean = name.trim();
+        const found = registeredCards.find(c => c && c.name && normalizeString(c.name) === normalizeString(clean));
+        return found ? found.name.trim() : clean;
+    };
 
     // Detect card accounts from transaction descriptions
     const accSet = new Set();
+    let hasGenericTxs = false;
     allCardTxs.forEach(t => {
         const m = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
-        if (m) accSet.add(m[1].trim());
+        if (m) {
+            accSet.add(getCanonicalCardName(m[1]));
+        } else {
+            hasGenericTxs = true;
+        }
     });
 
     // Merge registered cards
-    if (master && master.cards) {
-        master.cards.forEach(c => {
-            if (c && c.name) accSet.add(c.name.trim());
-        });
+    registeredCards.forEach(c => {
+        if (c && c.name) accSet.add(c.name.trim());
+    });
+
+    if (hasGenericTxs) {
+        accSet.add('');
     }
 
     const cardList = document.getElementById('mp-card-list');
@@ -2825,47 +3576,37 @@ async function openMultiPayModal(invoiceTotal, allCardTxs, accumTxs, activeCardF
         // Calculate this card's specific balance
         const cardAccumTxs = accumTxs.filter(t => {
             const m = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
-            return m && m[1].trim() === activeCardFilter;
+            if (activeCardFilter === '') {
+                return !m;
+            }
+            return m && normalizeString(m[1]) === normalizeString(activeCardFilter);
         });
         // Pagamento de Fatura é expense, não income — incluir nos pagamentos
         const cardPayments = cardAccumTxs.filter(t => t.category === 'Pagamento de Fatura' || t.type === 'income');
         const cardExpenses = cardAccumTxs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura');
         const cardOwes = Math.max(0, cardExpenses.reduce((s, t) => s + t.amount, 0) - cardPayments.reduce((s, t) => s + t.amount, 0));
 
-        if (cardOwes > 0) {
-            addMultiPayCardRow(cardList, activeCardFilter, cardOwes, invoiceTotal);
-        } else {
-            cardList.innerHTML = `<div style="text-align:center;padding:1.5rem;color:var(--accent-green);font-weight:600;font-size:0.95rem;">
-                ✅ Fatura já está paga!
-            </div>`;
-            document.getElementById('btn-confirm-multi-pay').disabled = true;
-        }
+        addMultiPayCardRow(cardList, activeCardFilter, cardOwes, invoiceTotal);
+
 
     } else if (accSet.size > 0) {
         // Show all cards with outstanding balances
         Array.from(accSet).sort().forEach(cardName => {
             const cardAccumTxs = accumTxs.filter(t => {
                 const m = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
-                return m && m[1].trim() === cardName;
+                if (cardName === '') {
+                    return !m;
+                }
+                return m && normalizeString(m[1]) === normalizeString(cardName);
             });
             // Pagamento de Fatura é expense, não income — incluir nos pagamentos
             const cardPayments = cardAccumTxs.filter(t => t.category === 'Pagamento de Fatura' || t.type === 'income');
             const cardExpenses = cardAccumTxs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura');
             const cardOwes = Math.max(0, cardExpenses.reduce((s, t) => s + t.amount, 0) - cardPayments.reduce((s, t) => s + t.amount, 0));
 
-            // Só exibe cartões com saldo devedor
-            if (cardOwes > 0) {
-                addMultiPayCardRow(cardList, cardName, cardOwes, 0);
-            }
+            // Exibe todos os cartões cadastrados/detectados (mesmo com saldo zerado) para permitir pagamentos
+            addMultiPayCardRow(cardList, cardName, cardOwes, 0);
         });
-
-        // Se nenhum cartão com saldo devedor foi adicionado → tudo quitado
-        if (cardList.children.length === 0) {
-            cardList.innerHTML = `<div style="text-align:center;padding:1.5rem;color:var(--accent-green);font-weight:600;font-size:0.95rem;">
-                ✅ Todas as faturas já estão pagas!
-            </div>`;
-            document.getElementById('btn-confirm-multi-pay').disabled = true;
-        }
     } else {
         // No specific cards detected, show a single generic row
         addMultiPayCardRow(cardList, '', 0, invoiceTotal);
@@ -2937,6 +3678,11 @@ function addMultiPayCardRow(container, cardName, cardBalance, prefillAmount) {
     checkbox.addEventListener('change', () => {
         if (!checkbox.checked) {
             amountInput.value = '';
+        } else {
+            const val = parseFloat(amountInput.value);
+            if (isNaN(val) || val <= 0) {
+                amountInput.value = cardBalance > 0 ? cardBalance.toFixed(2) : '';
+            }
         }
         updateMultiPayTotals();
     });
@@ -2987,8 +3733,9 @@ async function submitMultiPay() {
     checkDate.setHours(0, 0, 0, 0);
 
     if (checkDate < today) {
-        alert('⚠️ Não é permitido registrar pagamento de fatura com data retroativa.');
-        return;
+        if (!confirm('⚠️ A data do pagamento é retroativa. Deseja continuar mesmo assim?')) {
+            return;
+        }
     }
 
     const rows = document.querySelectorAll('#mp-card-list .mp-card-row');
@@ -3012,8 +3759,9 @@ async function submitMultiPay() {
 
     const totalPaying = payments.reduce((s, p) => s + p.amount, 0);
     if (totalPaying > _multiPayInvoiceTotal * 1.001) { // small tolerance for float
-        alert(`O total dos pagamentos (${formatCurrency(totalPaying)}) excede a fatura em aberto (${formatCurrency(_multiPayInvoiceTotal)}).`);
-        return;
+        if (!confirm(`⚠️ O total dos pagamentos (${formatCurrency(totalPaying)}) excede a fatura em aberto (${formatCurrency(_multiPayInvoiceTotal)}).\nDeseja continuar mesmo assim?`)) {
+            return;
+        }
     }
 
     const btn = document.getElementById('btn-confirm-multi-pay');
@@ -3383,11 +4131,12 @@ function setupTransactionForm() {
                 selectedDate.setHours(0, 0, 0, 0);
                 
                 if (selectedDate < today) {
-                    alert('⚠️ Não é permitido registrar pagamento de fatura com data retroativa.');
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = originalHtml;
-                    lucide.createIcons();
-                    return;
+                    if (!confirm('⚠️ A data do pagamento é retroativa. Deseja continuar mesmo assim?')) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = originalHtml;
+                        lucide.createIcons();
+                        return;
+                    }
                 }
             }
 
@@ -3525,6 +4274,11 @@ function setupSyncBtn() {
     if (!btn) return;
     btn.onclick = async () => {
         btn.classList.add('syncing');
+        try {
+            await db.syncPendingActions();
+        } catch (e) {
+            console.error('Erro ao sincronizar lançamentos offline:', e);
+        }
         await renderDashboard();
         if (document.getElementById('view-insights').classList.contains('active')) await renderInsights();
         setTimeout(() => btn.classList.remove('syncing'), 1000);
@@ -4046,21 +4800,59 @@ function updateDailyChart(txs, month, year) {
                 label: 'Gastos Diários',
                 data: dailyData,
                 borderColor: '#38bdf8',
-                backgroundColor: 'rgba(56, 189, 248, 0.1)',
-                borderWidth: 2,
-                tension: 0.4,
+                backgroundColor: 'rgba(56, 189, 248, 0.08)',
+                borderWidth: 2.5,
+                tension: 0.35,
                 fill: true,
-                pointRadius: 0,
-                pointHitRadius: 10
+                pointRadius: 2.5,
+                pointBackgroundColor: '#38bdf8',
+                pointBorderColor: '#0f172a',
+                pointBorderWidth: 1.5,
+                pointHoverRadius: 5.5,
+                pointHoverBackgroundColor: '#38bdf8',
+                pointHoverBorderColor: '#fff',
+                pointHoverBorderWidth: 2
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
+            plugins: { 
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                    titleColor: '#fff',
+                    bodyColor: '#38bdf8',
+                    borderColor: 'rgba(255, 255, 255, 0.1)',
+                    borderWidth: 1,
+                    padding: 10,
+                    cornerRadius: 8,
+                    titleFont: { family: 'Outfit', size: 12, weight: 'bold' },
+                    bodyFont: { family: 'Inter', size: 12 },
+                    callbacks: {
+                        title: (tooltipItems) => `Dia ${tooltipItems[0].label}`,
+                        label: (ctx) => ` Gasto: ${Number(ctx.raw).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                    }
+                }
+            },
             scales: {
-                x: { display: false },
-                y: { display: false, beginAtZero: true }
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        color: '#64748b',
+                        font: { family: 'Inter', size: 10 },
+                        maxTicksLimit: 15
+                    }
+                },
+                y: {
+                    grid: { color: 'rgba(255,255,255,0.04)' },
+                    ticks: {
+                        color: '#64748b',
+                        font: { family: 'Inter', size: 10 },
+                        callback: v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+                    },
+                    beginAtZero: true
+                }
             }
         }
     });
@@ -4461,8 +5253,75 @@ function parseOFX(text) {
     return transactions;
 }
 
+// ---- Auto-detecta colunas e delimitador do CSV ----
+function detectCSVColumns(text, sep) {
+    const lines = text.split(/\r\n|\r|\n/).filter(l => l.trim() !== '');
+    const maxHeaderLines = Math.min(lines.length, 15);
+
+    const dateKeywords = ['data', 'date', 'dt', 'lançamento', 'lancamento', 'movimentação', 'movimentacao', 'dia'];
+    const descKeywords = ['descrição', 'descricao', 'description', 'histórico', 'historico', 'estabelecimento', 'título', 'titulo', 'detalhe', 'transação', 'transacao', 'nome', 'title', 'memo'];
+    const amountKeywords = ['valor', 'amount', 'val', 'quantia', 'pago', 'recebido', 'trnamt', 'total', 'net_amount'];
+    const typeKeywords = ['tipo', 'natureza', 'operacao', 'operação', 'sinal', 'deb/cred', 'd/c', 'debit/credit', 'entrada/saida', 'entrada/saída'];
+
+    for (let i = 0; i < maxHeaderLines; i++) {
+        const cols = splitCSVLine(lines[i], sep).map(c => c.trim().toLowerCase());
+        
+        let foundDate = -1;
+        let foundDesc = -1;
+        let foundAmount = -1;
+        let foundType = -1;
+
+        for (let colIdx = 0; colIdx < cols.length; colIdx++) {
+            const colText = cols[colIdx];
+            if (!colText) continue;
+
+            if (foundDate === -1 && dateKeywords.some(kw => colText.includes(kw))) {
+                foundDate = colIdx;
+            }
+            if (foundDesc === -1 && descKeywords.some(kw => colText.includes(kw))) {
+                foundDesc = colIdx;
+            }
+            if (foundAmount === -1 && amountKeywords.some(kw => colText.includes(kw))) {
+                foundAmount = colIdx;
+            }
+            if (foundType === -1 && typeKeywords.some(kw => colText.includes(kw))) {
+                foundType = colIdx;
+            }
+        }
+
+        // Se encontramos pelo menos Data e Valor, consideramos esta linha o cabeçalho
+        if (foundDate !== -1 && foundAmount !== -1) {
+            if (foundDesc === -1) {
+                // Tenta achar qualquer coluna que não seja data, valor ou tipo para descrição
+                for (let colIdx = 0; colIdx < cols.length; colIdx++) {
+                    if (colIdx !== foundDate && colIdx !== foundAmount && colIdx !== foundType) {
+                        foundDesc = colIdx;
+                        break;
+                    }
+                }
+                if (foundDesc === -1) foundDesc = 1;
+            }
+            return {
+                colDate: foundDate,
+                colDesc: foundDesc,
+                colAmount: foundAmount,
+                colType: foundType,
+                skipRows: i + 1
+            };
+        }
+    }
+
+    return {
+        colDate: 0,
+        colDesc: 1,
+        colAmount: 2,
+        colType: -1,
+        skipRows: 1
+    };
+}
+
 // ---- Parser CSV ----
-function parseCSV(text, colDate=0, colDesc=1, colAmount=2, separator=';', skipRows=1) {
+function parseCSV(text, colDate=0, colDesc=1, colAmount=2, separator=';', skipRows=1, colType=-1) {
     let sep = separator === 'tab' ? '\t' : separator;
     const lines = text.split(/\r\n|\r|\n/).filter(l => l.trim() !== '');
     
@@ -4473,8 +5332,9 @@ function parseCSV(text, colDate=0, colDesc=1, colAmount=2, separator=';', skipRo
         const headerLine = headerIdx !== -1 ? lines[headerIdx] : '';
         sep = headerLine.includes(';') ? ';' : ',';
         colDate = 0;
-        colDesc = 1; // You can also combine TRANSACTION_TYPE and REFERENCE_ID if wanted, but 1 is good
+        colDesc = 1;
         colAmount = 3;
+        colType = -1;
         skipRows = headerIdx !== -1 ? headerIdx + 1 : 0;
     }
 
@@ -4503,11 +5363,29 @@ function parseCSV(text, colDate=0, colDesc=1, colAmount=2, separator=';', skipRo
         const amount = parseAmount(amtStr);
         if (amount === 0 && !descStr) continue;
 
-        // Detecta sinal: se o valor vier como negativo na string original, é despesa
-        const isNeg = /[\-\u2013\u2014\u2212]/.test(amtStr) || /\(/.test(amtStr);
+        // Detecção de sufixo no valor (como 15,00D ou 200,00C)
+        const amtCleaned = amtStr.trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        let isDebitFromAmt = amtCleaned.endsWith('D') || amtCleaned.includes('DEBITO');
+        let isCreditFromAmt = amtCleaned.endsWith('C') || amtCleaned.includes('CREDITO');
+
+        // Detecção baseada na coluna de tipo opcional
+        let isExpenseFromType = false;
+        let isIncomeFromType = false;
+        if (colType !== -1 && cols.length > colType) {
+            const tVal = (cols[colType] || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            if (tVal.startsWith('d') || tVal.includes('deb') || tVal.includes('desp') || tVal.includes('sai') || tVal === '-') {
+                isExpenseFromType = true;
+            } else if (tVal.startsWith('c') || tVal.includes('cre') || tVal.includes('rec') || tVal.includes('ent') || tVal === '+') {
+                isIncomeFromType = true;
+            }
+        }
+
+        // Detecta sinal: se o valor vier como negativo na string original, ou for débito, é despesa
+        const isNeg = /[\-\u2013\u2014\u2212]/.test(amtStr) || /\(/.test(amtStr) || isDebitFromAmt || isExpenseFromType;
+        const isPos = isCreditFromAmt || isIncomeFromType;
 
         const cardPayment = isCardPayment(descStr);
-        let txType = isNeg ? 'expense' : 'income';
+        let txType = isNeg ? 'expense' : (isPos ? 'income' : 'income');
 
         // Força o tipo baseado na descrição (muito útil para Mercado Pago onde o sinal pode se perder)
         const dLow = descStr.toLowerCase();
@@ -4771,7 +5649,8 @@ function txChecksum(dateStr, description, amount) {
     const d = (dateStr || '').split('T')[0];
     const desc = (description || '').toLowerCase().replace(/\s+/g, ' ').trim()
         .replace(/\s*\[imp:[^\]]+\]/gi, '') // remove batch tags de importações anteriores
-        .replace(/\s*\[conta:[^\]]+\]/gi, ''); // remove tags de conta para o checksum base
+        .replace(/\s*\[conta:[^\]]+\]/gi, '') // remove tags de conta para o checksum base
+        .replace(/\s*\[cartã?o\]/gi, ''); // remove tags [Cartão] ou [Cartao] para o checksum base
     const amt = Math.round(Number(amount) * 100);
     return `${d}|${desc}|${amt}`;
 }
@@ -4836,6 +5715,7 @@ async function confirmImport() {
                 duplicateCount.push(item.description);
             } else {
                 newSelected.push(item);
+                existingChecksums.add(cs);
             }
         }
 
@@ -5119,7 +5999,9 @@ function setupImportBtn() {
             const colDate   = parseInt(document.getElementById('csv-col-date').value) || 0;
             const colDesc   = parseInt(document.getElementById('csv-col-desc').value) || 1;
             const colAmount = parseInt(document.getElementById('csv-col-amount').value) || 2;
-            const raw = parseCSV(_lastFileText, colDate, colDesc, colAmount, sep, skip);
+            const colTypeVal = document.getElementById('csv-col-type');
+            const colType   = colTypeVal ? parseInt(colTypeVal.value) : -1;
+            const raw = parseCSV(_lastFileText, colDate, colDesc, colAmount, sep, skip, colType);
             if (raw.length === 0) {
                 alert('Nenhum dado reconhecido com essas configurações. Verifique as colunas e o separador.');
                 return;
@@ -5215,7 +6097,17 @@ function processFile(file) {
 
                     document.getElementById('csv-separator').value = autoSep;
                     document.getElementById('csv-config').classList.remove('hidden');
-                    rawItems = parseCSV(text, 0, 1, 2, autoSep, 1);
+
+                    // Auto detect columns
+                    const detected = detectCSVColumns(text, autoSep);
+                    document.getElementById('csv-col-date').value = detected.colDate;
+                    document.getElementById('csv-col-desc').value = detected.colDesc;
+                    document.getElementById('csv-col-amount').value = detected.colAmount;
+                    const colTypeInput = document.getElementById('csv-col-type');
+                    if (colTypeInput) colTypeInput.value = detected.colType;
+                    document.getElementById('csv-skip-rows').value = detected.skipRows;
+
+                    rawItems = parseCSV(text, detected.colDate, detected.colDesc, detected.colAmount, autoSep, detected.skipRows, detected.colType);
                 } catch (err) {
                     console.error('Erro ao analisar arquivo CSV:', err);
                     alert('Erro ao analisar arquivo CSV: ' + err.message);
@@ -5355,10 +6247,12 @@ function setupAIChat() {
     const sendBtn    = document.getElementById('ai-chat-send');
     if (!chatBtn || !modal) return;
 
-    // Keys for LocalStorage persistence and rate limiting
-    const HISTORY_KEY = 'fam_ai_chat_history';
-    const LAST_ACTIVE_KEY = 'fam_ai_chat_last_active';
-    const TIMESTAMPS_KEY = 'fam_ai_msg_timestamps';
+    // Keys for LocalStorage persistence and rate limiting — scoped per family to prevent data leaks
+    const _session = JSON.parse(localStorage.getItem('fam_session') || 'null');
+    const _familyId = (_session && _session.familyId) ? _session.familyId.replace(/[^a-zA-Z0-9_@.-]/g, '_') : 'default';
+    const HISTORY_KEY     = `fam_ai_chat_history_${_familyId}`;
+    const LAST_ACTIVE_KEY = `fam_ai_chat_last_active_${_familyId}`;
+    const TIMESTAMPS_KEY  = `fam_ai_msg_timestamps_${_familyId}`;
 
     let chatHistory = [];
     let financialContext = null;
@@ -5530,23 +6424,13 @@ function setupAIChat() {
     // Collect live financial context — called before every message for accuracy
     async function loadContext() {
         try {
-            // Force fresh data from server every time
-            const [allTxs, master] = await Promise.all([db.getTransactions(true), db.getMaster()]);
+            // Force fresh data from server every time (forceRefresh=true em ambos)
+            const [allTxs, master] = await Promise.all([db.getTransactions(true), db.getMaster(true)]);
 
-            // Detect active view and month/year
+            // Sempre usa o mês/ano do dashboard principal — nunca da view ativa
+            // Isso garante que a IA sempre veja os dados do período selecionado pelo usuário no dashboard
             let m = typeof dashMonth !== 'undefined' ? dashMonth : new Date().getMonth();
             let y = typeof dashYear  !== 'undefined' ? dashYear  : new Date().getFullYear();
-
-            const viewInsights = document.getElementById('view-insights');
-            const viewCartao   = document.getElementById('view-cartao');
-
-            if (viewInsights && viewInsights.classList.contains('active')) {
-                m = insightsMonth;
-                y = insightsYear;
-            } else if (viewCartao && viewCartao.classList.contains('active')) {
-                m = cardMonth;
-                y = cardYear;
-            }
 
             const txs = allTxs.filter(t => {
                 const d = new Date(t.date);

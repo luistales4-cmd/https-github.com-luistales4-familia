@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fam-fin-v8';
+const CACHE_NAME = 'fam-fin-v13';
 const ASSETS = [
   '/',
   '/index.html',
@@ -28,6 +28,11 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  // Ignorar requisições que não sejam GET (APIs, POST, etc.)
+  if (event.request.method !== 'GET') {
+    return;
+  }
+  
   event.respondWith(
     fetch(event.request)
       .catch(() => {

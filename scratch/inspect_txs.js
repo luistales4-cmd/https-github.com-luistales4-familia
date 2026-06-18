@@ -13,23 +13,19 @@ if (!supabaseUrl || !supabaseKey) {
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 async function run() {
-    console.log('Fetching last 30 transactions...');
+    console.log('Fetching master config...');
     const { data, error } = await supabase
-        .from('transactions')
+        .from('master_config')
         .select('*')
-        .eq('deleted', false)
-        .order('date', { ascending: false })
-        .limit(30);
+        .eq('key', 'family_dudu@uol.com.br')
+        .single();
 
     if (error) {
-        console.error('Error fetching transactions:', error);
+        console.error('Error:', error);
         return;
     }
 
-    console.log(`Found ${data.length} transactions:`);
-    data.forEach(t => {
-        console.log(`[${t.date}] [${t.type}] [Cat: ${t.category}] [Amt: ${t.amount}] Desc: "${t.description}"`);
-    });
+    console.log('Master config value:', JSON.stringify(data.value, null, 2));
 }
 
 run();

@@ -159,10 +159,10 @@ function parseFallbackMessage(message, context) {
     const bal    = inc - exp;
     const period = context?.currentMonth || 'este mês';
     const count  = context?.txCount ?? 0;
-    const topCats = (context?.topCategories || []).slice(0, 3);
-    const catsText = topCats.map(([c, v]) => `• ${c}: ${fmt(v)}`).join('\n') || '• Sem dados ainda';
+    const topCats = (context?.topCategories || []).slice(0, 5);
+    const catsText = topCats.map(([c, v]) => `• ${c}: **${fmt(v)}**`).join('\n') || '• Sem dados ainda';
     return {
-      reply: `📊 **Resumo de ${period}** (${count} lançamentos):\n\n• Receitas: ${fmt(inc)}\n• Despesas: ${fmt(exp)}\n• Saldo: **${fmt(bal)}**\n\n🏆 **Maiores gastos:**\n${catsText}`
+      reply: `📊 **Resumo de ${period}** (${count} lançamentos):\n\n• Receitas: **${fmt(inc)}**\n• Despesas: **${fmt(exp)}**\n• Saldo: **${fmt(bal)}**\n\n🏆 **Maiores gastos:**\n${catsText}`
     };
   }
 
@@ -227,41 +227,46 @@ export default async function handler(req, res) {
     .join('\n');
 
   const contextSummary = [
-    `Período: ${period}`,
-    `Saldo dinheiro do mês: R$ ${(context.balance || 0).toFixed(2)}`,
-    `Total receitas do mês: R$ ${(context.totalInc || 0).toFixed(2)}`,
-    `Total despesas do mês: R$ ${(context.totalExp || 0).toFixed(2)}`,
-    `Saldo acumulado (histórico): R$ ${(context.accumulated || 0).toFixed(2)}`,
-    `Saldo vale alimentação: R$ ${(context.valeBalance || 0).toFixed(2)}`,
-    `Fatura total cartão em aberto: R$ ${(context.cardBalance || 0).toFixed(2)}`,
-    cardBreakdownLines ? `Fatura por cartão:\n${cardBreakdownLines}` : '',
-    `Meta mensal de gastos: ${context.monthlyGoal ? 'R$ ' + context.monthlyGoal.toFixed(2) : 'não definida'}`,
-    `Cartões de Crédito cadastrados: ${cardsSummary}`,
-    `Contas bancárias cadastradas: ${accountsSummary}`,
-    `Maiores gastos: ${(context.topCategories || []).slice(0, 4).map(([c,v]) => `${c}=R$${v.toFixed(2)}`).join(', ') || 'sem dados'}`,
-    `Total de lançamentos neste mês: ${context.txCount || 0}`,
-    `Data de hoje: ${today}`
+    `=== DADOS FINANCEIROS REAIS DO USUÁRIO (PERÍODO: ${period}) ===`,
+    `RECEITAS DO MÊS: R$ ${(context.totalInc || 0).toFixed(2)}`,
+    `DESPESAS DO MÊS: R$ ${(context.totalExp || 0).toFixed(2)}`,
+    `SALDO DO MÊS: R$ ${(context.balance || 0).toFixed(2)}`,
+    `SALDO ACUMULADO (histórico completo): R$ ${(context.accumulated || 0).toFixed(2)}`,
+    `SALDO VALE ALIMENTAÇÃO: R$ ${(context.valeBalance || 0).toFixed(2)}`,
+    `FATURA TOTAL CARTÃO EM ABERTO: R$ ${(context.cardBalance || 0).toFixed(2)}`,
+    cardBreakdownLines ? `FATURA POR CARTÃO:\n${cardBreakdownLines}` : 'FATURA POR CARTÃO: nenhuma em aberto',
+    `META MENSAL DE GASTOS: ${context.monthlyGoal ? 'R$ ' + context.monthlyGoal.toFixed(2) : 'não definida'}`,
+    `CARTÕES DE CRÉDITO CADASTRADOS: ${cardsSummary}`,
+    `CONTAS BANCÁRIAS CADASTRADAS: ${accountsSummary}`,
+    `MAIORES GASTOS DO MÊS: ${(context.topCategories || []).slice(0, 5).map(([c,v]) => `${c}=R$${v.toFixed(2)}`).join(', ') || 'sem dados'}`,
+    `TOTAL DE LANÇAMENTOS NO MÊS: ${context.txCount || 0}`,
+    `DATA DE HOJE: ${today}`
   ].filter(Boolean).join('\n');
 
   const systemPrompt = `Você é um assistente financeiro pessoal integrado ao app "AL Soluções Web". Responda SEMPRE em português brasileiro, de forma amigável, direta e concisa (máximo 6 linhas).
 
-CONTEXTO FINANCEIRO DO USUÁRIO (DADOS REAIS E ATUALIZADOS):
+⚠️ ATENÇÃO MÁXIMA — REGRA DE OURO:
+Os dados financeiros abaixo são os ÚNICOS valores corretos e atualizados do usuário.
+VOCÊ DEVE USAR APENAS ESSES VALORES. NUNCA use dados do seu treinamento, nunca invente valores, nunca retorne zero se há dados no contexto.
+Se o contexto mostrar R$ 4.500,00 de receita, responda exatamente isso. Se mostrar R$ 3.173,00 de despesas, use esse número.
+
+CONTEXTO FINANCEIRO REAL E ATUALIZADO DO USUÁRIO:
 ${contextSummary}
 
 CATEGORIAS DISPONÍVEIS: ${CATEGORIES.join(', ')}
 
 REGRAS CRÍTICAS:
 1. NUNCA fale sobre senhas, tokens, chaves de API, dados de login ou segurança.
-2. Ao responder sobre SALDO ou RELATÓRIO, use EXATAMENTE os valores do CONTEXTO acima — nunca invente ou retorne zero se há dados.
+2. Ao responder sobre SALDO, RESUMO ou RELATÓRIO: use EXATAMENTE os valores do CONTEXTO acima. Repita os números literalmente. NUNCA altere, arredonde ou substitua por zero.
 3. Para REGISTRAR um lançamento, inclua este bloco JSON exato ao FINAL da resposta:
    <!--ACTION:{"type":"add_transaction","data":{"description":"DESC","amount":NUMERO,"type":"expense","category":"CAT","payment":"dinheiro","date":"${today}","cardName":"NomeDoCartaoOpcional","accountName":"NomeDaContaOpcional"}}-->
    - type: "expense" para despesa, "income" para receita
    - payment: "dinheiro" | "vale" | "cartao" | "conta"
    - amount deve ser número puro (sem R$, sem vírgula)
-   - cardName: se payment for "cartao", use o nome EXATO de um Cartão cadastrado. Se o usuário disser "cartão do Luis" ou "cartão de Luis", use o cartão cujo nome contém "Luis". Se não bater, use o primeiro cartão cadastrado.
+   - cardName: se payment for "cartao", use o nome EXATO de um Cartão cadastrado.
    - accountName: se payment for "conta", use o nome EXATO de uma Conta cadastrada.
-4. Ao perguntar sobre fatura por cartão específico (ex: "cartão do Luis"), informe o valor da fatura daquele cartão usando os dados de "Fatura por cartão" do contexto.
-5. Seja objetivo. Use *negrito* com asteriscos para destacar valores.
+4. Ao perguntar sobre fatura de cartão específico, use os dados de "FATURA POR CARTÃO" do contexto.
+5. Use **negrito** com asteriscos duplos para destacar valores monetários.
 6. Se não tiver certeza do valor ou descrição, pergunte antes de registrar.`;
 
   const contents = [];
