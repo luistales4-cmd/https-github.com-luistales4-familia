@@ -155,8 +155,8 @@
                         <p><strong>1. DO VALOR E PAGAMENTO:</strong><br>
                         O licenciamento do sistema possui o valor de <strong>R$ 19,90 (dezenove reais e noventa centavos) por mês</strong>. O pagamento deverá ser efetuado de forma mensal, sendo pré-requisito para liberação e manutenção do acesso aos recursos da plataforma.</p>
                         
-                        <p><strong>2. DA RESPONSABILIDADE SOBRE DADOS E BACKUP:</strong><br>
-                        <span style="color:#fbbf24; font-weight: 700;">AVISO IMPORTANTE: O CONTRATADO NÃO REALIZA BACKUP (CÓPIA DE SEGURANÇA) AUTOMÁTICO DOS DADOS INSERIDOS NO SISTEMA.</span> É de total e exclusiva responsabilidade do <strong>CONTRATANTE</strong> realizar a exportação periódica dos dados inseridos através das ferramentas oferecidas pela própria plataforma. O CONTRATADO não se responsabiliza por perdas, exclusões ou corrupção de informações decorrentes do uso da plataforma, falhas técnicas ou qualquer outro motivo.</p>
+                        <p><strong>2. DA SEGURANÇA E BACKUP:</strong><br>
+                        A plataforma conta com armazenamento em banco de dados seguro na nuvem. Adicionalmente, para a segurança e comodidade do <strong>CONTRATANTE</strong>, o sistema disponibiliza ferramentas de exportação e backup manual nas configurações, permitindo que o usuário baixe e salve uma cópia de segurança local de seus dados sempre que desejar.</p>
                         
                         <p><strong>3. DO BLOQUEIO E EXCLUSÃO DE DADOS POR INADIMPLÊNCIA:</strong><br>
                         O presente licenciamento não possui fidelidade de prazo mínimo. O não pagamento da mensalidade de R$ 19,90 acarretará no <strong>bloqueio imediato do acesso ao sistema por até 15 (quinze) dias</strong> para regularização. Caso a inadimplência persista e complete <strong>15 dias consecutivos de não pagamento, a licença será cancelada definitivamente, ocorrendo a exclusão permanente de todos os dados financeiros inseridos no sistema e a zeragem das informações cadastrais</strong>, sem direito a recuperação e sem qualquer ônus ou multa rescisória para as partes.</p>
@@ -954,6 +954,17 @@
                         <small>E-mails Autorizados:</small>
                         <ul id="auth-email-list" class="auth-list"></ul>
                     </div>
+
+                    <h4>💾 Backup Completo do Sistema</h4>
+                    <div style="background: rgba(79,70,229,0.08); border: 1px solid rgba(79,70,229,0.25); border-radius: 14px; padding: 1rem; margin-bottom: 1rem;">
+                        <p style="color: var(--text-secondary); font-size: 0.8rem; margin: 0 0 0.8rem 0;">
+                            Baixa <strong>todos os dados</strong> do sistema: famílias, usuários, configurações, transações, metas e cartões. Você escolhe onde salvar no seu computador.
+                        </p>
+                        <button id="btn-backup-completo" style="width: 100%; padding: 0.8rem 1rem; border-radius: 12px; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; border: none; font-size: 0.95rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.5rem; transition: all 0.2s ease;">
+                            <i data-lucide="download-cloud"></i> Fazer Backup Completo
+                        </button>
+                        <div id="backup-status" style="margin-top: 0.5rem; font-size: 0.78rem; color: var(--accent-green); display: none;"></div>
+                    </div>
                 </div>
 
                 <!-- SUPERADMIN PANEL -->
@@ -983,6 +994,11 @@
                             </div>
                         </div>
 
+                        <!-- RELATÓRIO DE REVENDAS -->
+                        <button id="btn-sa-reseller-report" style="width: 100%; padding: 0.6rem 0.8rem; border-radius: 8px; background: linear-gradient(135deg, var(--accent-blue), #2563eb); color: #fff; border: none; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.4rem; transition: opacity 0.2s; margin-bottom: 0.75rem;">
+                            <i data-lucide="bar-chart-3"></i> 📊 Relatório de Revendas
+                        </button>
+
                         <!-- CREATE NEW FAMILY FORM -->
                         <div style="background: rgba(0,0,0,0.15); border: 1px solid var(--border-glass); border-radius: 12px; padding: 0.75rem;">
                             <h5 style="margin: 0 0 0.5rem 0; font-size: 0.9rem; font-weight: 600; color: var(--text-primary);">Cadastrar Nova Família</h5>
@@ -1010,6 +1026,26 @@
                                         <input type="tel" id="sa-whatsapp" placeholder="WhatsApp (DDD+Num)" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;">
                                     </div>
                                 </div>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                                    <div class="form-group" style="margin: 0;">
+                                        <input type="number" id="sa-contract-value" value="19.90" min="0" step="0.01" placeholder="Valor da Mensalidade (R$)" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;" required>
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <input type="number" id="sa-payment-day" min="1" max="31" placeholder="Dia Vencimento (1-31)" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;">
+                                    </div>
+                                </div>
+                                <div class="form-group" style="margin: 0; display: flex; align-items: center; gap: 0.5rem; background: rgba(255,255,255,0.02); padding: 0.4rem; border-radius: 6px; border: 1px solid var(--border-glass);">
+                                    <input type="checkbox" id="sa-is-resale" onchange="document.getElementById('sa-reseller-fields-group').style.display = this.checked ? 'flex' : 'none'" style="cursor: pointer; width: 16px; height: 16px; margin: 0;">
+                                    <label for="sa-is-resale" style="font-size: 0.78rem; color: var(--text-secondary); cursor: pointer; user-select: none; flex: 1;">Este cliente é uma Revenda?</label>
+                                </div>
+                                <div id="sa-reseller-fields-group" style="display: none; flex-direction: column; gap: 0.75rem;">
+                                    <div class="form-group" style="margin: 0;">
+                                        <input type="text" id="sa-reseller-name" placeholder="Nome da Revenda" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;">
+                                    </div>
+                                    <div class="form-group" style="margin: 0;">
+                                        <input type="number" id="sa-reseller-fee" placeholder="Valor Pago à Revenda (R$)" min="0" step="0.01" style="width: 100%; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; box-sizing: border-box;">
+                                    </div>
+                                </div>
                                 <div class="form-group" style="margin: 0;">
                                     <textarea id="sa-welcome-msg" placeholder="Mensagem de Boas-vindas (opcional)" rows="2" style="width: 100%; padding: 0.4rem; font-size: 0.82rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; resize: none; box-sizing: border-box;"></textarea>
                                 </div>
@@ -1026,6 +1062,23 @@
                                 <input type="text" id="sa-support-whatsapp" placeholder="Ex: 5511999998888" style="flex: 1; padding: 0.4rem; font-size: 0.85rem; background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px;">
                                 <button class="icon-btn-add" id="btn-sa-save-support-whatsapp" title="Salvar WhatsApp de Suporte" style="height: 32px; margin: 0;"><i data-lucide="save"></i></button>
                             </div>
+                        </div>
+
+                        <!-- BACKUP COMPLETO -->
+                        <div style="background: rgba(79,70,229,0.1); border: 1px solid rgba(79,70,229,0.3); border-radius: 12px; padding: 0.75rem;">
+                            <h5 style="margin: 0 0 0.4rem 0; font-size: 0.88rem; font-weight: 700; color: #a5b4fc;">💾 Backup do Sistema</h5>
+                            <p style="color: var(--text-secondary); font-size: 0.73rem; margin: 0 0 0.6rem 0;">Baixa todos os dados: famílias, usuários e transações. Use o botão restaurar para recuperar tudo.</p>
+                            <button id="btn-backup-sa" style="width: 100%; padding: 0.6rem 0.8rem; border-radius: 8px; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; border: none; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.4rem; transition: opacity 0.2s; margin-bottom: 0.5rem;">
+                                <i data-lucide="download-cloud"></i> Fazer Backup Completo
+                            </button>
+                            <label id="btn-restore-sa" style="width: 100%; padding: 0.6rem 0.8rem; border-radius: 8px; background: linear-gradient(135deg, #dc2626, #b91c1c); color: #fff; border: none; font-size: 0.82rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.4rem; box-sizing: border-box;">
+                                <i data-lucide="upload-cloud"></i> Restaurar Backup (.json)
+                                <input type="file" id="input-restore-file" accept=".json" style="display:none;">
+                            </label>
+                            <div id="backup-progress-bar-wrap" style="margin-top:0.5rem; display:none; background:rgba(0,0,0,0.2); border-radius:99px; overflow:hidden; height:6px;">
+                                <div id="backup-progress-bar" style="height:100%; width:0%; background:linear-gradient(90deg,#4f46e5,#7c3aed); border-radius:99px; transition:width 0.4s ease;"></div>
+                            </div>
+                            <div id="backup-status-sa" style="margin-top: 0.4rem; font-size: 0.73rem; color: var(--accent-green); display: none;"></div>
                         </div>
                     </div>
 
@@ -1045,6 +1098,7 @@
                                     <tr>
                                         <th>Cliente</th>
                                         <th>Status</th>
+                                        <th>Financeiro / Revenda</th>
                                         <th>Licença</th>
                                         <th>Membros / Acessos</th>
                                         <th>Ações</th>
@@ -1391,8 +1445,8 @@
                         <p style="margin: 0.2rem 0;"><strong>E-mail / ID:</strong> <span id="vc-email">...</span></p>
                         <p style="margin: 0.2rem 0;"><strong>Data/Hora:</strong> <span id="vc-date">...</span></p>
                         <p style="margin: 0.2rem 0;"><strong>Endereço IP:</strong> <span id="vc-ip">...</span></p>
-                        <p style="margin: 0.2rem 0;"><strong>Mensalidade Pactuada:</strong> R$ 19,90 / mês</p>
-                        <p style="margin: 0.2rem 0;"><strong>Política de Backup:</strong> Sem backup automático (responsabilidade do cliente)</p>
+                        <p style="margin: 0.2rem 0;"><strong>Mensalidade Pactuada:</strong> <span id="vc-value">...</span> / mês</p>
+                        <p style="margin: 0.2rem 0;"><strong>Política de Backup:</strong> Banco de dados seguro na nuvem + Backup manual</p>
                     </div>
                     
                     <div style="display: flex; gap: 0.75rem; margin-top: 1.25rem;">
@@ -1400,6 +1454,99 @@
                             <i data-lucide="printer"></i> Imprimir / Salvar PDF
                         </button>
                         <button class="text-btn" data-close style="padding: 0.75rem 1rem;">Fechar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: EDITAR FAMÍLIA (SUPERADMIN) -->
+        <div id="modal-edit-family" class="modal-overlay">
+            <div class="glass-modal" style="max-width: 450px; width: 95%;">
+                <div class="modal-header">
+                    <h3>✏️ Editar Cadastro do Cliente</h3>
+                    <button class="close-btn" data-close><i data-lucide="x"></i></button>
+                </div>
+                <div style="padding: 0.5rem 0; text-align: left;">
+                    <input type="hidden" id="sa-edit-family-id">
+                    
+                    <div class="form-group">
+                        <label>Nome da Família / Cliente</label>
+                        <input type="text" id="sa-edit-family-name" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>WhatsApp (DDD + Número)</label>
+                        <input type="tel" id="sa-edit-whatsapp" placeholder="Ex: 5511999998888">
+                    </div>
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                        <div class="form-group">
+                            <label>Mensalidade (R$)</label>
+                            <input type="number" id="sa-edit-contract-value" step="0.01" min="0" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Dia Vencimento (1-31)</label>
+                            <input type="number" id="sa-edit-payment-day" min="1" max="31">
+                        </div>
+                    </div>
+                    
+                    <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem; background: rgba(255,255,255,0.02); padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-glass); margin-bottom: 1rem;">
+                        <input type="checkbox" id="sa-edit-is-resale" onchange="document.getElementById('sa-edit-reseller-fields-group').style.display = this.checked ? 'block' : 'none'" style="cursor: pointer; width: 16px; height: 16px; margin: 0;">
+                        <label for="sa-edit-is-resale" style="font-size: 0.8rem; color: var(--text-secondary); cursor: pointer; user-select: none; flex: 1; margin: 0;">Este cliente é uma Revenda?</label>
+                    </div>
+                    
+                    <div id="sa-edit-reseller-fields-group" style="display: none; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem;">
+                        <div class="form-group" style="margin: 0;">
+                            <label>Nome da Revenda / Revendedor</label>
+                            <input type="text" id="sa-edit-reseller-name">
+                        </div>
+                        <div class="form-group" style="margin: 0;">
+                            <label>Custo Pago à Revenda (R$)</label>
+                            <input type="number" id="sa-edit-reseller-fee" step="0.01" min="0">
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Mensagem de Boas-vindas (opcional)</label>
+                        <textarea id="sa-edit-welcome-msg" rows="2" style="resize: none;"></textarea>
+                    </div>
+                    
+                    <p id="sa-edit-error" class="form-error hidden" style="font-size: 0.8rem; margin: 0 0 0.75rem 0;"></p>
+                    
+                    <div style="display: flex; gap: 0.75rem; margin-top: 1.25rem;">
+                        <button class="submit-btn" id="btn-edit-family-confirm" style="flex:1;">
+                            <i data-lucide="save"></i> Salvar Alterações
+                        </button>
+                        <button class="text-btn" data-close style="padding: 0.75rem 1rem;">Cancelar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: RELATÓRIO DE REVENDAS (SUPERADMIN) -->
+        <div id="modal-reseller-report" class="modal-overlay">
+            <div class="glass-modal" style="max-width: 650px; width: 95%; max-height: 85vh; display: flex; flex-direction: column; padding: 0;">
+                <div class="modal-header" style="padding: 1.25rem; border-bottom: 1px solid var(--border-glass);">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <i data-lucide="users" style="color: var(--accent-blue);"></i>
+                        <h3 style="margin: 0; font-size: 1.2rem; font-weight: 700;">📊 Relatório Financeiro de Revendas</h3>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                        <select id="select-reseller-pdf" style="padding: 0.35rem 0.6rem; border-radius: 6px; background: rgba(0,0,0,0.35); border: 1px solid var(--border-glass); color: #fff; font-size: 0.8rem; cursor: pointer;">
+                            <option value="all">Todas as Revendas</option>
+                        </select>
+                        <button id="btn-reseller-pdf" title="Salvar PDF da revenda selecionada" style="padding: 0.4rem 0.9rem; border-radius: 8px; background: linear-gradient(135deg, #10b981, #059669); color: #fff; border: none; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 0.4rem; transition: opacity 0.2s;">
+                            <i data-lucide="file-down" style="width: 14px; height: 14px;"></i> Salvar PDF
+                        </button>
+                        <button class="close-btn" data-close><i data-lucide="x"></i></button>
+                    </div>
+                </div>
+                <div style="padding: 1.25rem; overflow-y: auto; flex: 1;">
+                    <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 0; margin-bottom: 1.25rem;">
+                        Resumo dos valores que você deve pagar para cada revendedor com base nas mensalidades e custos configurados.
+                    </p>
+                    <div id="reseller-report-content">
+                        <!-- Populado dinamicamente -->
                     </div>
                 </div>
             </div>

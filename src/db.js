@@ -573,7 +573,7 @@ export const db = {
         }
     },
 
-    async registerFamily(familyName, adminName, email, password, autoLogin = true, licenseDays = 30, extraEmails = [], whatsapp = '', welcomeMsg = '') {
+    async registerFamily(familyName, adminName, email, password, autoLogin = true, licenseDays = 30, extraEmails = [], whatsapp = '', welcomeMsg = '', contractValue = 19.90, dueDate = null, isResold = false, resellerName = '', resellerFee = 0) {
         try {
             const cleanEmail = email.toLowerCase().trim();
             const familyId = cleanEmail;
@@ -609,7 +609,12 @@ export const db = {
                 createdAt: new Date().toISOString(),
                 authorizedEmails: authEmails,
                 whatsapp: whatsapp ? whatsapp.replace(/\D/g, '') : '',
-                welcomeMsg: welcomeMsg || ''
+                welcomeMsg: welcomeMsg || '',
+                contractValue: Number(contractValue),
+                dueDate: dueDate ? Number(dueDate) : null,
+                isResold: !!isResold,
+                resellerName: resellerName || '',
+                resellerFee: Number(resellerFee || 0)
             };
 
             const userData = {
@@ -637,7 +642,12 @@ export const db = {
                 status: 'active',
                 expiresAt: expiresAt,
                 name: familyName,
-                adminEmail: cleanEmail
+                adminEmail: cleanEmail,
+                contractValue: Number(contractValue),
+                dueDate: dueDate ? Number(dueDate) : null,
+                isResold: !!isResold,
+                resellerName: resellerName || '',
+                resellerFee: Number(resellerFee || 0)
             };
             await callApi('saveMaster', { key: `family_${familyId}`, value: defaultMaster });
 
@@ -809,6 +819,59 @@ export const db = {
     },
 
     // ---- SUPER ADMIN METHODS ----
+    async fullBackup() {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        // Usa fetch direto com timeout maior (60s) para não cortar o backup
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 60000);
+        try {
+            const headers = { 'Content-Type': 'application/json' };
+            if (_API_SECRET) headers['X-Api-Token'] = _API_SECRET;
+            const response = await fetch('/api/db', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ action: 'fullBackup', data: null }),
+                signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            if (!response.ok) {
+                const txt = await response.text();
+                throw new Error(`Backup falhou: ${response.status} - ${txt}`);
+            }
+            return await response.json();
+        } catch(e) {
+            clearTimeout(timeoutId);
+            throw e;
+        }
+    },
+
+    async restoreBackup(backupData) {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 120000);
+        try {
+            const headers = { 'Content-Type': 'application/json' };
+            if (_API_SECRET) headers['X-Api-Token'] = _API_SECRET;
+            const response = await fetch('/api/db', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ action: 'restoreBackup', data: backupData }),
+                signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            if (!response.ok) {
+                const txt = await response.text();
+                throw new Error(`Restauração falhou: ${response.status} - ${txt}`);
+            }
+            return await response.json();
+        } catch(e) {
+            clearTimeout(timeoutId);
+            throw e;
+        }
+    },
+
     async getAllFamilies() {
         const session = this.getSession();
         if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
@@ -829,6 +892,27 @@ export const db = {
             if (expiresAt) {
                 family.expiresAt = expiresAt;
             }
+            await callApi('saveFamily', { familyId, value: family });
+            return true;
+        }
+        return false;
+    },
+
+    async updateFamilyData(familyId, fields) {
+        const session = this.getSession();
+        if (!session || session.role !== 'superadmin') throw new Error('Não autorizado');
+        const familyResult = await callApi('getFamily', { familyId });
+        if (familyResult && familyResult.value) {
+            const family = familyResult.value;
+            if (fields.name !== undefined) family.name = fields.name;
+            if (fields.whatsapp !== undefined) family.whatsapp = fields.whatsapp ? fields.whatsapp.replace(/\D/g, '') : '';
+            if (fields.welcomeMsg !== undefined) family.welcomeMsg = fields.welcomeMsg || '';
+            if (fields.contractValue !== undefined) family.contractValue = fields.contractValue !== null ? Number(fields.contractValue) : 19.90;
+            if (fields.dueDate !== undefined) family.dueDate = fields.dueDate !== null && fields.dueDate !== '' ? Number(fields.dueDate) : null;
+            if (fields.isResold !== undefined) family.isResold = !!fields.isResold;
+            if (fields.resellerName !== undefined) family.resellerName = fields.resellerName || '';
+            if (fields.resellerFee !== undefined) family.resellerFee = fields.resellerFee !== null ? Number(fields.resellerFee) : 0;
+            
             await callApi('saveFamily', { familyId, value: family });
             return true;
         }
@@ -886,7 +970,7 @@ export const db = {
             family.contractIp = ip;
             family.contractName = name;
             family.contractCpf = cpf;
-            family.contractValue = 19.90;
+            family.contractValue = family.contractValue !== undefined ? family.contractValue : 19.90;
             family.contractText = contractText;
             
             if (window.addDebugLog) window.addDebugLog('[signContract] Chamando saveFamily no banco...');

@@ -35,7 +35,7 @@ function checkRateLimit(ip) {
 }
 
 // Ações que exigem token de admin
-const ADMIN_ACTIONS = new Set(['getAllFamilies', 'getAllUsers', 'deleteKey', 'deleteFamilyKeys']);
+const ADMIN_ACTIONS = new Set(['getAllFamilies', 'getAllUsers', 'deleteKey', 'deleteFamilyKeys', 'fullBackup', 'restoreBackup']);
 
 if (!supabaseUrl || !supabaseKey) {
   console.error('Supabase URL or Key not configured in environment variables.');
@@ -255,6 +255,84 @@ export default async function handler(req, res) {
         .eq('id', String(data.id));
       if (error) throw error;
       return res.status(200).json({ success: true });
+    }
+
+    if (action === 'fullBackup') {
+      // Retorna todos os dados do banco para backup (somente superadmin via API_SECRET)
+      const { data: configs, error: e1 } = await supabase.from('master_config').select('*');
+      if (e1) throw e1;
+      const { data: txs, error: e2 } = await supabase.from('transactions').select('*').order('date', { ascending: false });
+      if (e2) throw e2;
+      return res.status(200).json({ configs: configs || [], transactions: txs || [] });
+    }
+
+    if (action === 'restoreBackup') {
+      // Restaura famílias, usuários e transações a partir de um backup JSON (suporta formatos raw configs ou separado)
+      const { configs, families, users, transactions } = data || {};
+      let restored = { families: 0, users: 0, transactions: 0 };
+
+      // 1. Restaurar configs brutas se houver
+      if (Array.isArray(configs)) {
+        for (const c of configs) {
+          if (!c.key) continue;
+          const { error } = await supabase.from('master_config').upsert({ key: c.key, value: c.value });
+          if (!error) {
+            if (c.key.startsWith('family_')) restored.families++;
+            else if (c.key.startsWith('user_')) restored.users++;
+          }
+        }
+      }
+
+      // 2. Restaurar famílias individuais se houver (formato antigo/alternativo)
+      if (Array.isArray(families)) {
+        for (const f of families) {
+          const familyId = (f.familyId || f.id || '').toLowerCase().trim();
+          if (!familyId) continue;
+          const key = `family_${familyId}`;
+          const value = { ...f };
+          delete value.familyId;
+          delete value.id;
+          const { error } = await supabase.from('master_config').upsert({ key, value });
+          if (!error) restored.families++;
+        }
+      }
+
+      // 3. Restaurar usuários individuais se houver (formato antigo/alternativo)
+      if (Array.isArray(users)) {
+        for (const u of users) {
+          const email = (u.email || u.key?.replace('user_', '') || '').toLowerCase().trim();
+          if (!email) continue;
+          const key = `user_${email}`;
+          const value = u.value !== undefined ? u.value : { ...u };
+          const { error } = await supabase.from('master_config').upsert({ key, value });
+          if (!error) restored.users++;
+        }
+      }
+
+      // 4. Restaurar transações
+      if (Array.isArray(transactions)) {
+        const toInsert = transactions.map(t => ({
+          id: t.id,
+          family_email: t.family_email || t.familyEmail || '',
+          amount: t.amount || 0,
+          description: t.description || '',
+          category: t.category || '',
+          type: t.type || 'expense',
+          date: t.date || new Date().toISOString().split('T')[0],
+          deleted: t.deleted || false,
+          metadata: t.metadata || {}
+        })).filter(t => t.id && t.family_email);
+
+        if (toInsert.length > 0) {
+          for (let i = 0; i < toInsert.length; i += 200) {
+            const batch = toInsert.slice(i, i + 200);
+            const { error } = await supabase.from('transactions').upsert(batch, { onConflict: 'id' });
+            if (!error) restored.transactions += batch.length;
+          }
+        }
+      }
+
+      return res.status(200).json({ success: true, restored });
     }
 
     return res.status(400).json({ error: `Invalid action: ${action}` });

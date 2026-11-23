@@ -550,8 +550,9 @@ async function showContractDirectly(email) {
         screenExpired.classList.add('hidden');
     }
     
+    let family = null;
     try {
-        const family = await db.getFamily(email);
+        family = await db.getFamily(email);
         if (!family) {
             if (screenContract) {
                 screenContract.classList.remove('hidden');
@@ -595,6 +596,33 @@ async function showContractDirectly(email) {
     if (screenContract) {
         screenContract.classList.remove('hidden');
         screenContract.classList.add('active');
+    }
+
+    // Carregar termos do contrato dinamicamente de acordo com o valor cadastrado no banco da família
+    const termsEl = document.getElementById('contract-terms-text');
+    if (termsEl && family) {
+        const val = family.contractValue !== undefined ? Number(family.contractValue) : 19.90;
+        const valFormatted = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
+        
+        termsEl.innerHTML = `
+            <p style="margin-top:0; font-weight: 700; color: #fff;">CONTRATO DE LICENÇA DE USO DE SOFTWARE E PRESTAÇÃO DE SERVIÇOS</p>
+            <p>Este contrato regula o uso da plataforma de controle financeiro familiar "AL Soluções Web", disponibilizada pelo <strong>CONTRATADO</strong> AL Soluções Web.</p>
+            
+            <p><strong>1. DO VALOR E PAGAMENTO:</strong><br>
+            O licenciamento do sistema possui o valor de <strong>${valFormatted} por mês</strong>. O pagamento deverá ser efetuado de forma mensal, sendo pré-requisito para liberação e manutenção do acesso aos recursos da plataforma.</p>
+            
+            <p><strong>2. DA SEGURANÇA E BACKUP:</strong><br>
+            A plataforma conta com armazenamento em banco de dados seguro na nuvem. Adicionalmente, para a segurança e comodidade do <strong>CONTRATANTE</strong>, o sistema disponibiliza ferramentas de exportação e backup manual nas configurações, permitindo que o usuário baixe e salve uma cópia de segurança local de seus dados sempre que desejar.</p>
+            
+            <p><strong>3. DO BLOQUEIO E EXCLUSÃO DE DADOS POR INADIMPLÊNCIA:</strong><br>
+            O presente licenciamento não possui fidelidade de prazo mínimo. O não pagamento da mensalidade de ${valFormatted} acarretará no <strong>bloqueio imediato do acesso ao sistema por até 15 (quinze) dias</strong> para regularização. Caso a inadimplência persista e complete <strong>15 dias consecutivos de não pagamento, a licença será cancelada definitivamente, ocorrendo a exclusão permanente de todos os dados financeiros inseridos no sistema e a zeragem das informações cadastrais</strong>, sem direito a recuperação e sem qualquer ônus ou multa rescisória para as partes.</p>
+            
+            <p><strong>4. DA PRIVACIDADE E AUSÊNCIA DE VÍNCULO BANCÁRIO:</strong><br>
+            O <strong>CONTRATADO</strong> declara e o <strong>CONTRATANTE</strong> toma ciência de que a plataforma de controle financeiro funciona de forma isolada e manual, <strong>não possuindo qualquer vínculo, integração ou comunicação com contas bancárias, cartões de crédito ou movimentações financeiras reais</strong> do usuário. Ademais, visando à total privacidade, os dados financeiros inseridos são criptografados e isolados por tenant (família), sendo de <strong>exclusiva propriedade e acesso de cada família</strong>. O CONTRATADO não possui acesso aos dados pessoais internos e às movimentações financeiras inseridas pelo CONTRATANTE.</p>
+
+            <p><strong>5. DO ACEITE E ASSINATURA:</strong><br>
+            Ao assinar digitalmente este termo, o contratante declara ciência e concordância integral com todas as cláusulas aqui descritas, ciente de que esta assinatura eletrônica possui validade jurídica como prova de contratação.</p>
+        `;
     }
 
     const emailInput = document.getElementById('contract-email');
@@ -714,18 +742,20 @@ function printSignedContract(family) {
         return;
     }
     const signedDate = new Date(family.contractSignedAt).toLocaleString('pt-BR');
+    const contractVal = family.contractValue !== undefined ? Number(family.contractValue) : 19.90;
+    const contractValFormatted = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(contractVal);
     
     const defaultContractText = `
         <p>Este contrato regula o uso da plataforma de controle financeiro familiar "AL Soluções Web", disponibilizada pelo <strong>CONTRATADO</strong> AL Soluções Web.</p>
         
         <p><strong>1. DO VALOR E PAGAMENTO:</strong><br>
-        O licenciamento do sistema possui o valor de <strong>R$ 19,90 (dezenove reais e noventa centavos) por mês</strong>. O pagamento deverá ser efetuado de forma mensal, sendo pré-requisito para liberação e manutenção do acesso aos recursos da plataforma.</p>
+        O licenciamento do sistema possui o valor de <strong>${contractValFormatted} por mês</strong>. O pagamento deverá ser efetuado de forma mensal, sendo pré-requisito para liberação e manutenção do acesso aos recursos da plataforma.</p>
         
-        <p><strong>2. DA RESPONSABILIDADE SOBRE DADOS E BACKUP:</strong><br>
-        <span style="color:#c2410c; font-weight: bold;">AVISO IMPORTANTE: O CONTRATADO NÃO REALIZA BACKUP (CÓPIA DE SEGURANÇA) AUTOMÁTICO DOS DADOS INSERIDOS NO SISTEMA.</span> É de total e exclusiva responsabilidade do <strong>CONTRATANTE</strong> realizar a exportação periódica dos dados inseridos através das ferramentas oferecidas pela própria plataforma. O CONTRATADO não se responsabiliza por perdas, exclusões ou corrupção de informações decorrentes do uso da plataforma, falhas técnicas ou qualquer outro motivo.</p>
+        <p><strong>2. DA SEGURANÇA E BACKUP:</strong><br>
+        A plataforma conta com armazenamento em banco de dados seguro na nuvem. Adicionalmente, para a segurança e comodidade do <strong>CONTRATANTE</strong>, o sistema disponibiliza ferramentas de exportação e backup manual nas configurações, permitindo que o usuário baixe e salve uma cópia de segurança local de seus dados sempre que desejar.</p>
         
         <p><strong>3. DO BLOQUEIO E EXCLUSÃO DE DADOS POR INADIMPLÊNCIA:</strong><br>
-        O presente licenciamento não possui fidelidade de prazo mínimo. O não pagamento da mensalidade de R$ 19,90 acarretará no <strong>bloqueio imediato do acesso ao sistema por até 15 (quinze) dias</strong> para regularização. Caso a inadimplência persista e complete <strong>15 dias consecutivos de não pagamento, a licença será cancelada definitivamente, ocorrendo a exclusão permanente de todos os dados financeiros inseridos no sistema e a zeragem das informações cadastrais</strong>, sem direito a recuperação e sem qualquer ônus ou multa rescisória para as partes.</p>
+        O presente licenciamento não possui fidelidade de prazo mínimo. O não pagamento da mensalidade de ${contractValFormatted} acarretará no <strong>bloqueio imediato do acesso ao sistema por até 15 (quinze) dias</strong> para regularização. Caso a inadimplência persista e complete <strong>15 dias consecutivos de não pagamento, a licença será cancelada definitivamente, ocorrendo a exclusão permanente de todos os dados financeiros inseridos no sistema e a zeragem das informações cadastrais</strong>, sem direito a recuperação e sem qualquer ônus ou multa rescisória para as partes.</p>
         
         <p><strong>4. DA PRIVACIDADE E AUSÊNCIA DE VÍNCULO BANCÁRIO:</strong><br>
         O <strong>CONTRATADO</strong> declara e o <strong>CONTRATANTE</strong> toma ciência de que a plataforma de controle financeiro funciona de forma isolada e manual, <strong>não possuindo qualquer vínculo, integração ou comunicação com contas bancárias, cartões de crédito ou movimentações financeiras reais</strong> do contratante. Ademais, visando à total privacidade, os dados financeiros inseridos são criptografados e isolados por tenant (família), sendo de <strong>exclusiva propriedade e acesso de cada família</strong>. O CONTRATADO não possui acesso aos dados pessoais internos e às movimentações financeiras inseridas pelo CONTRATANTE.</p>
@@ -820,7 +850,7 @@ function printSignedContract(family) {
             <p><strong>E-mail de Cadastro:</strong> ${family.adminEmail || family.familyId}</p>
             <p><strong>Data e Hora da Assinatura:</strong> ${signedDate}</p>
             <p><strong>Endereço IP de Origem:</strong> ${family.contractIp}</p>
-            <p><strong>Mensalidade:</strong> R$ 19,90 / mês</p>
+            <p><strong>Mensalidade:</strong> ${contractValFormatted} / mês</p>
             <p><strong>Status do Contrato:</strong> Ativo (Sujeito a bloqueio imediato após vencimento e cancelamento definitivo com exclusão permanente de dados após 15 dias de inadimplência)</p>
             <br>
             <p style="font-size: 10px; color: #666; font-style: italic;">
@@ -1294,20 +1324,14 @@ async function generatePDFReport(startDateStr, endDateStr) {
     const cardExpenses = txs.filter(t => t.type === 'expense' && isCard(t) && t.category !== 'Pagamento de Fatura');
     const totalCardRaw = cardExpenses.reduce((s, t) => s + t.amount, 0);
 
-    // Desconta pagamentos de fatura acumulados para refletir o saldo real "A Pagar"
-    const allTimeCardExpReport = allTxs
-        .filter(t => isCard(t) && t.type === 'expense' && t.category !== 'Pagamento de Fatura')
-        .reduce((s, t) => s + t.amount, 0);
-    const allTimeFaturaReport = allTxs
-        .filter(t => t.category === 'Pagamento de Fatura')
-        .reduce((s, t) => s + t.amount, 0);
-    const netCardReport = Math.max(0, allTimeCardExpReport - allTimeFaturaReport);
-    const totalCard = Math.min(totalCardRaw, netCardReport);
+    // No período selecionado, o total de compras no cartão é o total bruto das despesas no cartão
+    const totalCard = totalCardRaw;
 
-    // Total geral de despesas = dinheiro/débito + cartão líquido
+    // Total geral de despesas = dinheiro/débito + cartão
     const totalAllExpenses = totalPaid + totalCard;
 
-    const netBalance = totalIncomes - totalPaid;
+    // Saldo Líquido do período = Receitas - Total Geral de Despesas
+    const netBalance = totalIncomes - totalAllExpenses;
 
     // Helper formatting
     const formatDateBRLocal = (dateStr) => {
@@ -1627,24 +1651,8 @@ async function renderDashboard() {
     const cashExpenseMonthNoFatura = cashTxsMonth.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura').reduce((s,t) => s + t.amount, 0);
     const totalIncomeMonth = cashIncomeMonth + valeIncomeMonth + cardIncomeMonth;
 
-    // ── Saldo líquido do cartão ──────────────────────────────────────────────
-    // Ao pagar a fatura, as compras do cartão devem «sair» das despesas.
-    // Calculamos o total acumulado (toda a história) de compras no cartão e
-    // subtraímos todos os pagamentos de fatura já registrados.
-    // O resultado (netCardOutstanding) limita a contribuição do cartão ao
-    // total de despesas exibido — quando fatura é paga, o valor diminui.
-    const allTimeCardExpTotal = allTxs
-        .filter(t => isCard(t) && t.type === 'expense' && t.category !== 'Pagamento de Fatura')
-        .reduce((s, t) => s + t.amount, 0);
-    const allTimeFaturaTotal = allTxs
-        .filter(t => t.category === 'Pagamento de Fatura')
-        .reduce((s, t) => s + t.amount, 0);
-    const netCardOutstanding = Math.max(0, allTimeCardExpTotal - allTimeFaturaTotal);
-    // Usa o menor entre as compras do mês e o saldo devedor líquido total
-    const effectiveCardExpenseMonth = Math.min(cardExpenseMonth, netCardOutstanding);
-    // ────────────────────────────────────────────────────────────────────────
-
-    const totalExpenseMonth = cashExpenseMonthNoFatura + valeExpenseMonth + effectiveCardExpenseMonth;
+    // O total de despesas do mês é composto por: despesas em dinheiro/débito + despesas em vale + compras no cartão do mês
+    const totalExpenseMonth = cashExpenseMonthNoFatura + valeExpenseMonth + cardExpenseMonth;
 
     animateValue(document.getElementById('total-income'), totalIncomeMonth);
     animateValue(document.getElementById('total-expense'), totalExpenseMonth);
@@ -2302,6 +2310,72 @@ function setupMasterPanel() {
         }
     };
 
+    // ── BACKUP COMPLETO DO SISTEMA ──
+    const btnBackup = document.getElementById('btn-backup-completo');
+    if (btnBackup) {
+        btnBackup.onclick = async () => {
+            const statusEl = document.getElementById('backup-status');
+            const oldHtml = btnBackup.innerHTML;
+            btnBackup.disabled = true;
+            btnBackup.innerHTML = '<i data-lucide="loader" class="spin"></i> Baixando dados...';
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+            if (statusEl) { statusEl.style.display = 'block'; statusEl.style.color = 'var(--text-secondary)'; statusEl.textContent = '⏳ Buscando todos os dados do banco...'; }
+
+            try {
+                const result = await db.fullBackup();
+
+                const configs = result.configs || [];
+                const txs = result.transactions || [];
+                const families = configs.filter(c => c.key.startsWith('family_'));
+                const users = configs.filter(c => c.key.startsWith('user_'));
+                const activeTxs = txs.filter(t => !t.deleted);
+
+                if (statusEl) statusEl.textContent = '⏳ Gerando arquivo...';
+
+                const backup = {
+                    _backup_info: {
+                        app: 'Familia App - AL Soluções Web',
+                        date: new Date().toISOString(),
+                        version: '4.1 Pro',
+                        total_configs: configs.length,
+                        total_families: families.length,
+                        total_users: users.length,
+                        total_transactions: txs.length,
+                        active_transactions: activeTxs.length,
+                    },
+                    configs: configs,
+                    transactions: txs,
+                };
+
+                const json = JSON.stringify(backup, null, 2);
+                const blob = new Blob([json], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const dateStr = new Date().toISOString().replace(/[:.]/g, '-').substring(0, 19);
+                a.href = url;
+                a.download = `backup-familia-${dateStr}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                if (statusEl) {
+                    statusEl.style.color = 'var(--accent-green)';
+                    statusEl.textContent = `✅ Backup concluído! ${families.length} famílias, ${users.length} usuários, ${activeTxs.length} transações ativas salvas.`;
+                }
+                btnBackup.innerHTML = '<i data-lucide="check-circle"></i> Backup Concluído!';
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+                setTimeout(() => { btnBackup.innerHTML = oldHtml; btnBackup.disabled = false; if (typeof lucide !== 'undefined') lucide.createIcons(); }, 4000);
+            } catch (err) {
+                console.error('Erro no backup:', err);
+                if (statusEl) { statusEl.style.display = 'block'; statusEl.style.color = '#f43f5e'; statusEl.textContent = '❌ Erro: ' + err.message; }
+                btnBackup.innerHTML = oldHtml;
+                btnBackup.disabled = false;
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+            }
+        };
+    }
+
     document.getElementById('btn-save-goal').onclick = async () => {
         const goal = document.getElementById('master-monthly-goal').value;
         const btn = document.getElementById('btn-save-goal');
@@ -2465,6 +2539,177 @@ function setupMasterPanel() {
             }
         }
 
+        // ── BACKUP COMPLETO (handler ligado aqui para pegar o botão correto do superadmin) ──
+        const btnBackupSa = document.getElementById('btn-backup-sa');
+        if (btnBackupSa && !btnBackupSa._backupWired) {
+            btnBackupSa._backupWired = true;
+            btnBackupSa.addEventListener('click', async () => {
+                const statusEl  = document.getElementById('backup-status-sa');
+                const barWrap   = document.getElementById('backup-progress-bar-wrap');
+                const bar       = document.getElementById('backup-progress-bar');
+                const oldHtml   = btnBackupSa.innerHTML;
+
+                const setProgress = (pct, msg, color) => {
+                    if (bar)     { bar.style.width = pct + '%'; }
+                    if (barWrap) { barWrap.style.display = 'block'; }
+                    if (statusEl){ statusEl.style.display = 'block'; statusEl.style.color = color || 'var(--text-secondary)'; statusEl.textContent = msg; }
+                };
+
+                btnBackupSa.disabled = true;
+                btnBackupSa.innerHTML = '<i data-lucide="loader" class="spin"></i> Iniciando...';
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+                setProgress(5, '⏳ Buscando famílias e usuários...', 'var(--text-secondary)');
+
+                try {
+                    // 1. Famílias e usuários
+                    const [allFamilies, allUsers] = await Promise.all([
+                        db.getAllFamilies(),
+                        db.getAllUsers()
+                    ]);
+                    setProgress(30, `⏳ ${allFamilies.length} famílias encontradas. Buscando transações...`, 'var(--text-secondary)');
+                    btnBackupSa.innerHTML = '<i data-lucide="loader" class="spin"></i> Buscando transações...';
+                    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+                    // 2. Transações de cada família (múltiplas chamadas pequenas)
+                    const allTransactions = [];
+                    const emails = new Set();
+                    allFamilies.forEach(f => {
+                        if (f.adminEmail) emails.add(f.adminEmail);
+                        (f.authorizedEmails || []).forEach(e => emails.add(e));
+                    });
+                    allUsers.forEach(u => { if (u.email) emails.add(u.email); });
+
+                    const emailList = [...emails];
+                    for (let i = 0; i < emailList.length; i++) {
+                        const pct = 30 + Math.round((i / emailList.length) * 50);
+                        setProgress(pct, `⏳ Buscando transações (${i+1}/${emailList.length})...`, 'var(--text-secondary)');
+                        try {
+                            const txs = await callApi('getTransactions', { family_email: emailList[i] });
+                            if (txs && txs.length) txs.forEach(t => allTransactions.push(t));
+                        } catch(e) { /* ignorar família sem transação */ }
+                    }
+
+                    // Deduplicar por ID
+                    const txMap = {};
+                    allTransactions.forEach(t => { txMap[t.id] = t; });
+                    const finalTxs = Object.values(txMap);
+                    const activeTxs = finalTxs.filter(t => !t.deleted);
+
+                    setProgress(90, '⏳ Gerando arquivo...', 'var(--text-secondary)');
+                    btnBackupSa.innerHTML = '<i data-lucide="loader" class="spin"></i> Gerando arquivo...';
+                    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+                    // 3. Montar backup
+                    const backup = {
+                        _backup_info: {
+                            app: 'Familia App - AL Soluções Web',
+                            date: new Date().toISOString(),
+                            version: '4.1 Pro',
+                            total_families: allFamilies.length,
+                            total_users: allUsers.length,
+                            total_transactions: finalTxs.length,
+                            active_transactions: activeTxs.length,
+                        },
+                        families: allFamilies,
+                        users: allUsers,
+                        transactions: finalTxs,
+                    };
+
+                    // 4. Download
+                    const json = JSON.stringify(backup, null, 2);
+                    const blob = new Blob([json], { type: 'application/json' });
+                    const url  = URL.createObjectURL(blob);
+                    const a    = document.createElement('a');
+                    const dateStr = new Date().toISOString().replace(/[:.]/g, '-').substring(0, 19);
+                    a.href = url;
+                    a.download = `backup-familia-${dateStr}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+
+                    setProgress(100, `✅ Backup concluído! ${allFamilies.length} famílias · ${allUsers.length} usuários · ${activeTxs.length} transações ativas`, 'var(--accent-green)');
+                    btnBackupSa.innerHTML = '<i data-lucide="check-circle"></i> Backup Concluído!';
+                    if (typeof lucide !== 'undefined') lucide.createIcons();
+                    setTimeout(() => {
+                        btnBackupSa.innerHTML = oldHtml;
+                        btnBackupSa.disabled = false;
+                        if (barWrap) barWrap.style.display = 'none';
+                        if (bar) bar.style.width = '0%';
+                        if (typeof lucide !== 'undefined') lucide.createIcons();
+                    }, 5000);
+                } catch(err) {
+                    console.error('Backup erro:', err);
+                    setProgress(0, '❌ Erro: ' + err.message, '#f43f5e');
+                    if (barWrap) barWrap.style.display = 'none';
+                    btnBackupSa.innerHTML = oldHtml;
+                    btnBackupSa.disabled = false;
+                    if (typeof lucide !== 'undefined') lucide.createIcons();
+                }
+            });
+        }
+
+        // ── RESTAURAR BACKUP ──
+        const inputRestoreFile = document.getElementById('input-restore-file');
+        if (inputRestoreFile && !inputRestoreFile._restoreWired) {
+            inputRestoreFile._restoreWired = true;
+            inputRestoreFile.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                inputRestoreFile.value = '';
+
+                const statusEl = document.getElementById('backup-status-sa');
+                const barWrap  = document.getElementById('backup-progress-bar-wrap');
+                const bar      = document.getElementById('backup-progress-bar');
+                const setProgress = (pct, msg, color) => {
+                    if (bar)     { bar.style.width = pct + '%'; }
+                    if (barWrap) { barWrap.style.display = 'block'; }
+                    if (statusEl){ statusEl.style.display = 'block'; statusEl.style.color = color || 'var(--text-secondary)'; statusEl.textContent = msg; }
+                };
+
+                const confirmed = confirm(`⚠️ ATENÇÃO\n\nVocê está prestes a restaurar um backup.\n\nOs dados existentes serão SUBSTITUÍDOS pelos dados do arquivo:\n"${file.name}"\n\nDeseja continuar?`);
+                if (!confirmed) return;
+
+                setProgress(10, '⏳ Lendo arquivo de backup...', 'var(--text-secondary)');
+                try {
+                    const text = await file.text();
+                    const backup = JSON.parse(text);
+
+                    if (!backup.families && !backup.users && !backup.transactions && !backup.configs) {
+                        throw new Error('Arquivo inválido — não é um backup do sistema Família.');
+                    }
+
+                    const numFamilies = backup.configs ? backup.configs.filter(c => c.key.startsWith('family_')).length : (backup.families || []).length;
+                    const numUsers = backup.configs ? backup.configs.filter(c => c.key.startsWith('user_')).length : (backup.users || []).length;
+
+                    setProgress(30, `⏳ Restaurando ${numFamilies} famílias, ${numUsers} usuários...`, 'var(--text-secondary)');
+
+                    const result = await db.restoreBackup({
+                        configs: backup.configs || [],
+                        families: backup.families || [],
+                        users: backup.users || [],
+                        transactions: backup.transactions || []
+                    });
+
+                    setProgress(100,
+                        `✅ Restauração concluída! ${result.restored.families} famílias · ${result.restored.users} usuários · ${result.restored.transactions} transações restauradas.`,
+                        'var(--accent-green)'
+                    );
+                    setTimeout(() => {
+                        if (barWrap) barWrap.style.display = 'none';
+                        if (bar) bar.style.width = '0%';
+                        // Recarregar dados
+                        location.reload();
+                    }, 4000);
+                } catch(err) {
+                    console.error('Restore erro:', err);
+                    setProgress(0, '❌ Erro: ' + err.message, '#f43f5e');
+                    if (barWrap) setTimeout(() => { barWrap.style.display = 'none'; bar.style.width = '0%'; }, 5000);
+                }
+            });
+        }
+
+
         let families = [];
         let users = [];
         try {
@@ -2562,6 +2807,21 @@ function setupMasterPanel() {
                         </div>
                     </td>
 
+                    <!-- Financeiro / Revenda -->
+                    <td>
+                        <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem;">
+                            <span style="color: #fff; font-weight:600;">${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(f.contractValue !== undefined ? Number(f.contractValue) : 19.90)}</span>
+                            <span style="color: var(--text-secondary); font-size: 0.7rem;">Vencimento: ${f.dueDate ? `Dia ${f.dueDate}` : 'Não def.'}</span>
+                            <div>
+                                ${f.isResold 
+                                    ? `<span style="font-size:0.65rem; padding:1px 5px; border-radius:4px; background:rgba(168,85,247,0.15); color:#c084fc; border:1px solid rgba(168,85,247,0.3); display:inline-block; margin-bottom:2px;" title="Revenda: ${f.resellerName || 'Sem nome'}">Revenda: ${f.resellerName || 'N/A'}</span>
+                                       <span style="font-size:0.65rem; display:block; color:#f472b6;">Custo Revenda: ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(f.resellerFee !== undefined ? Number(f.resellerFee) : 0)}</span>`
+                                    : `<span style="font-size:0.65rem; padding:1px 5px; border-radius:4px; background:rgba(148,163,184,0.1); color:#94a3b8; border:1px solid rgba(148,163,184,0.2);">Direto</span>`
+                                }
+                            </div>
+                        </div>
+                    </td>
+
                     <!-- Licença -->
                     <td>
                         <div style="display:flex; flex-direction:column; gap:4px; font-size:0.75rem;">
@@ -2622,6 +2882,9 @@ function setupMasterPanel() {
                             
                             <div style="width: 100%; height: 2px;"></div> <!-- Quebra visual -->
 
+                            <button class="master-action-btn success sa-btn-edit" data-family-id="${f.familyId}" title="Editar Informações do Cliente" style="background:rgba(56,189,248,0.15); color:#38bdf8; border: 1px solid rgba(56,189,248,0.3);">
+                                <i data-lucide="edit-3" style="width:14px;height:14px;"></i>
+                            </button>
                             <button class="master-action-btn ${isBlocked ? 'success' : 'danger'} sa-btn-toggle-status" data-family-id="${f.familyId}" data-status="${f.status || 'active'}" title="${isBlocked ? 'Desbloquear Cliente' : 'Bloquear Cliente'}">
                                 <i data-lucide="${isBlocked ? 'unlock' : 'lock'}" style="width:14px;height:14px;"></i>
                             </button>
@@ -2838,6 +3101,46 @@ function setupMasterPanel() {
                 };
             });
 
+            familyListContainer.querySelectorAll('.sa-btn-edit').forEach(btn => {
+                btn.onclick = () => {
+                    const familyId = btn.getAttribute('data-family-id');
+                    const family = families.find(f => f.familyId === familyId);
+                    if (family) {
+                        const idEl = document.getElementById('sa-edit-family-id');
+                        const nameEl = document.getElementById('sa-edit-family-name');
+                        const whatsappEl = document.getElementById('sa-edit-whatsapp');
+                        const contractValEl = document.getElementById('sa-edit-contract-value');
+                        const paymentDayEl = document.getElementById('sa-edit-payment-day');
+                        const isResaleEl = document.getElementById('sa-edit-is-resale');
+                        const resellerNameEl = document.getElementById('sa-edit-reseller-name');
+                        const welcomeMsgEl = document.getElementById('sa-edit-welcome-msg');
+                        const errEl = document.getElementById('sa-edit-error');
+
+                        if (idEl) idEl.value = family.familyId || '';
+                        if (nameEl) nameEl.value = family.name || '';
+                        if (whatsappEl) whatsappEl.value = family.whatsapp || '';
+                        if (contractValEl) contractValEl.value = family.contractValue !== undefined ? family.contractValue : 19.90;
+                        if (paymentDayEl) paymentDayEl.value = family.dueDate !== undefined && family.dueDate !== null ? family.dueDate : '';
+                        if (isResaleEl) {
+                            isResaleEl.checked = !!family.isResold;
+                            const resaleGroup = document.getElementById('sa-edit-reseller-fields-group');
+                            if (resaleGroup) resaleGroup.style.display = family.isResold ? 'block' : 'none';
+                        }
+                        if (resellerNameEl) resellerNameEl.value = family.resellerName || '';
+                        const resellerFeeEl = document.getElementById('sa-edit-reseller-fee');
+                        if (resellerFeeEl) resellerFeeEl.value = family.resellerFee !== undefined ? family.resellerFee : 0;
+                        if (welcomeMsgEl) welcomeMsgEl.value = family.welcomeMsg || '';
+                        if (errEl) {
+                            errEl.textContent = '';
+                            errEl.classList.add('hidden');
+                        }
+
+                        const modal = document.getElementById('modal-edit-family');
+                        if (modal) modal.classList.add('active');
+                    }
+                };
+            });
+
             lucide.createIcons();
         };
 
@@ -2846,6 +3149,141 @@ function setupMasterPanel() {
         const searchInput = document.getElementById('sa-search-family');
         if (searchInput) {
             searchInput.oninput = (e) => renderList(e.target.value);
+        }
+
+        const btnResellerReport = document.getElementById('btn-sa-reseller-report');
+        if (btnResellerReport) {
+            btnResellerReport.onclick = () => {
+                const reportContentEl = document.getElementById('reseller-report-content');
+                if (!reportContentEl) return;
+
+                // Group active/expired reseller families by reseller name
+                const resellersMap = {};
+                families.forEach(f => {
+                    if (f.isResold) {
+                        const name = (f.resellerName || 'Sem Nome').trim();
+                        const key = name.toLowerCase();
+                        if (!resellersMap[key]) {
+                            resellersMap[key] = {
+                                name: name,
+                                clients: [],
+                                totalFee: 0
+                            };
+                        }
+                        resellersMap[key].clients.push(f);
+                        resellersMap[key].totalFee += Number(f.resellerFee || 0);
+                    }
+                });
+
+                const resellerList = Object.values(resellersMap).sort((a, b) => b.totalFee - a.totalFee);
+
+                // ── Helper: generate and open print window for a subset of resellers ──
+                const fmtCurrency = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+
+                const openPdfForResellers = (list) => {
+                    const today = new Date().toLocaleDateString('pt-BR');
+                    const grandTotal = list.reduce((acc, r) => acc + r.totalFee, 0);
+                    const titleSuffix = list.length === 1 ? `Revenda: ${list[0].name}` : `Todas as Revendas (${list.length})`;
+                    let rows = '';
+                    list.forEach(r => {
+                        rows += `<tr class="reseller-header-row"><td colspan="3" style="background:#1e3a5f;color:#60a5fa;font-weight:700;padding:8px 10px;font-size:13px;">&#128100; ${r.name}</td><td style="background:#1e3a5f;color:#34d399;font-weight:700;padding:8px 10px;text-align:right;font-size:13px;">Total: ${fmtCurrency(r.totalFee)}</td></tr>`;
+                        r.clients.forEach(c => {
+                            rows += `<tr><td>${c.name || 'Sem nome'}</td><td style="color:#6b7280;">${c.adminEmail || c.familyId}</td><td style="text-align:right;">${fmtCurrency(c.contractValue !== undefined ? Number(c.contractValue) : 19.90)}</td><td style="text-align:right;font-weight:600;color:#db2777;">${fmtCurrency(c.resellerFee !== undefined ? Number(c.resellerFee) : 0)}</td></tr>`;
+                        });
+                        rows += `<tr><td colspan="4" style="padding:4px 0;"></td></tr>`;
+                    });
+                    const printHtml = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Relatorio de Revendas - ${titleSuffix}</title><style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Arial,sans-serif;color:#111;background:#fff;padding:30px;font-size:13px}h1{font-size:20px;color:#1e3a5f;margin-bottom:4px}.subtitle{color:#6b7280;font-size:12px;margin-bottom:24px}table{width:100%;border-collapse:collapse;margin-bottom:24px}th{background:#1e3a5f;color:#fff;padding:8px 10px;text-align:left;font-size:12px}th:last-child,td:last-child{text-align:right}th:nth-child(3),td:nth-child(3){text-align:right}td{padding:7px 10px;border-bottom:1px solid #e5e7eb}tr:nth-child(even) td{background:#f9fafb}.reseller-header-row td{border-bottom:none}.grand-total{text-align:right;font-size:14px;font-weight:700;color:#059669;margin-top:16px;padding:10px 0;border-top:2px solid #1e3a5f}.footer{margin-top:32px;color:#9ca3af;font-size:11px;border-top:1px solid #e5e7eb;padding-top:8px}@media print{body{padding:20px}@page{margin:1cm}}</style></head><body><h1>&#128202; Relatorio Financeiro de Revendas</h1><p class="subtitle">Gerado em ${today} &nbsp;|&nbsp; ${titleSuffix}</p><table><thead><tr><th>Cliente</th><th>E-mail</th><th style="text-align:right;">Mensalidade</th><th style="text-align:right;">Custo Revenda</th></tr></thead><tbody>${rows}</tbody></table><div class="grand-total">&#128176; TOTAL A PAGAR: ${fmtCurrency(grandTotal)}</div><div class="footer">Documento gerado automaticamente pelo sistema Familia.</div></body></html>`;
+                    const pw = window.open('', '_blank', 'width=850,height=700');
+                    if (pw) { pw.document.write(printHtml); pw.document.close(); pw.onload = () => { pw.focus(); pw.print(); }; }
+                };
+
+                if (resellerList.length === 0) {
+                    reportContentEl.innerHTML = `<div style="text-align: center; padding: 2rem; color: var(--text-secondary);">Nenhum cliente com revenda cadastrado.</div>`;
+                } else {
+                    let html = `<div style="display: flex; flex-direction: column; gap: 1.5rem;">`;
+
+                    resellerList.forEach((r, idx) => {
+                        html += `
+                        <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-glass); border-radius: 12px; padding: 1rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 0.5rem; margin-bottom: 0.75rem; gap: 0.5rem; flex-wrap: wrap;">
+                                <strong style="font-size: 1.05rem; color: var(--accent-blue);">${r.name}</strong>
+                                <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                                    <span style="font-size: 0.95rem; font-weight: bold; color: var(--accent-green);">Total a Pagar: ${fmtCurrency(r.totalFee)}</span>
+                                    <button data-reseller-idx="${idx}" class="btn-reseller-single-pdf" style="padding:0.3rem 0.7rem;border-radius:6px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;font-size:0.75rem;font-weight:700;cursor:pointer;">&#128196; Salvar PDF</button>
+                                </div>
+                            </div>
+                            <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem; text-align: left;">
+                                <thead>
+                                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); color: var(--text-secondary);">
+                                        <th style="padding: 0.4rem 0;">Cliente</th>
+                                        <th style="padding: 0.4rem 0;">E-mail</th>
+                                        <th style="padding: 0.4rem 0; text-align: right;">Mensalidade</th>
+                                        <th style="padding: 0.4rem 0; text-align: right; color: var(--accent-blue);">Custo Revenda</th>
+                                    </tr>
+                                </thead>
+                                <tbody>`;
+
+                        r.clients.forEach(c => {
+                            html += `
+                                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.02);">
+                                        <td style="padding: 0.4rem 0; font-weight: 500; color: #fff;">${c.name || 'Sem nome'}</td>
+                                        <td style="padding: 0.4rem 0; color: var(--text-secondary);">${c.adminEmail || c.familyId}</td>
+                                        <td style="padding: 0.4rem 0; text-align: right; color: var(--text-secondary);">${fmtCurrency(c.contractValue !== undefined ? Number(c.contractValue) : 19.90)}</td>
+                                        <td style="padding: 0.4rem 0; text-align: right; font-weight: 600; color: #f472b6;">${fmtCurrency(c.resellerFee !== undefined ? Number(c.resellerFee) : 0)}</td>
+                                    </tr>`;
+                        });
+
+                        html += `
+                                </tbody>
+                            </table>
+                        </div>`;
+                    });
+
+                    html += `</div>`;
+                    reportContentEl.innerHTML = html;
+
+                    // Wire individual PDF buttons
+                    reportContentEl.querySelectorAll('.btn-reseller-single-pdf').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            const idx = parseInt(btn.getAttribute('data-reseller-idx'), 10);
+                            openPdfForResellers([resellerList[idx]]);
+                        });
+                    });
+                }
+
+                // Populate the dropdown selector for PDF export
+                const selectResellerPdf = document.getElementById('select-reseller-pdf');
+                if (selectResellerPdf) {
+                    // Reset to default option
+                    selectResellerPdf.innerHTML = '<option value="all">Todas as Revendas</option>';
+                    resellerList.forEach((r, idx) => {
+                        const opt = document.createElement('option');
+                        opt.value = idx;
+                        opt.textContent = r.name;
+                        selectResellerPdf.appendChild(opt);
+                    });
+                }
+
+                const modal = document.getElementById('modal-reseller-report');
+                if (modal) modal.classList.add('active');
+
+                // Global PDF button (based on selected option in dropdown)
+                const btnPdf = document.getElementById('btn-reseller-pdf');
+                if (btnPdf) {
+                    btnPdf.onclick = () => {
+                        if (!selectResellerPdf) return;
+                        const val = selectResellerPdf.value;
+                        if (val === 'all') {
+                            openPdfForResellers(resellerList);
+                        } else {
+                            const idx = parseInt(val, 10);
+                            if (resellerList[idx]) {
+                                openPdfForResellers([resellerList[idx]]);
+                            }
+                        }
+                    };
+                }
+            };
         }
     }
 
@@ -2877,8 +3315,14 @@ function setupMasterPanel() {
             const extraEmails = extraEmailsRaw ? extraEmailsRaw.split(',').map(e => e.trim()).filter(e => e) : [];
             const whatsapp = (document.getElementById('sa-whatsapp')?.value || '').replace(/\D/g,'');
             const welcomeMsg = document.getElementById('sa-welcome-msg')?.value || '';
+            const contractValue = parseFloat(document.getElementById('sa-contract-value')?.value || '19.90') || 19.90;
+            const paymentDayVal = document.getElementById('sa-payment-day')?.value;
+            const dueDate = paymentDayVal !== '' && paymentDayVal !== undefined ? parseInt(paymentDayVal) : null;
+            const isResold = document.getElementById('sa-is-resale')?.checked || false;
+            const resellerName = document.getElementById('sa-reseller-name')?.value || '';
+            const resellerFee = parseFloat(document.getElementById('sa-reseller-fee')?.value || '0') || 0;
 
-            const result = await db.registerFamily(familyName, adminName, email, password, false, licenseDays, extraEmails, whatsapp, welcomeMsg);
+            const result = await db.registerFamily(familyName, adminName, email, password, false, licenseDays, extraEmails, whatsapp, welcomeMsg, contractValue, dueDate, isResold, resellerName, resellerFee);
 
             if (submitBtn) {
                 submitBtn.disabled = false;
@@ -2894,6 +3338,8 @@ function setupMasterPanel() {
                 saNewFamilyForm.reset();
                 const daysInput = document.getElementById('sa-license-days');
                 if (daysInput) daysInput.value = '30';
+                const resaleGroup = document.getElementById('sa-reseller-fields-group');
+                if (resaleGroup) resaleGroup.style.display = 'none';
                 await renderSuperadminPanel();
                 if (succEl) setTimeout(() => succEl.classList.add('hidden'), 4000);
             } else {
@@ -2902,6 +3348,82 @@ function setupMasterPanel() {
                     errEl.classList.remove('hidden');
                 }
                 if (errEl) setTimeout(() => errEl.classList.add('hidden'), 4000);
+            }
+        };
+    }
+
+    // Wire Superadmin Edit Family modal confirm once
+    const btnEditFamilyConfirm = document.getElementById('btn-edit-family-confirm');
+    if (btnEditFamilyConfirm) {
+        btnEditFamilyConfirm.onclick = async () => {
+            const errEl = document.getElementById('sa-edit-error');
+            if (errEl) {
+                errEl.textContent = '';
+                errEl.classList.add('hidden');
+            }
+
+            const familyId = document.getElementById('sa-edit-family-id').value;
+            const name = document.getElementById('sa-edit-family-name').value;
+            const whatsapp = document.getElementById('sa-edit-whatsapp').value;
+            const contractValue = parseFloat(document.getElementById('sa-edit-contract-value').value);
+            const paymentDayVal = document.getElementById('sa-edit-payment-day').value;
+            const dueDate = paymentDayVal !== '' && paymentDayVal !== undefined ? parseInt(paymentDayVal) : null;
+            const isResold = document.getElementById('sa-edit-is-resale').checked;
+            const resellerName = document.getElementById('sa-edit-reseller-name').value;
+            const resellerFee = parseFloat(document.getElementById('sa-edit-reseller-fee')?.value || '0') || 0;
+            const welcomeMsg = document.getElementById('sa-edit-welcome-msg').value;
+
+            if (!name) {
+                if (errEl) {
+                    errEl.textContent = 'O nome da família é obrigatório.';
+                    errEl.classList.remove('hidden');
+                }
+                return;
+            }
+
+            if (isNaN(contractValue)) {
+                if (errEl) {
+                    errEl.textContent = 'Informe um valor de mensalidade válido.';
+                    errEl.classList.remove('hidden');
+                }
+                return;
+            }
+
+            const originalText = btnEditFamilyConfirm.innerHTML;
+            btnEditFamilyConfirm.disabled = true;
+            btnEditFamilyConfirm.innerHTML = '<i data-lucide="loader" class="spin"></i> Salvando...';
+            lucide.createIcons();
+
+            try {
+                const success = await db.updateFamilyData(familyId, {
+                    name,
+                    whatsapp,
+                    contractValue,
+                    dueDate,
+                    isResold,
+                    resellerName,
+                    resellerFee,
+                    welcomeMsg
+                });
+
+                if (success) {
+                    const modal = document.getElementById('modal-edit-family');
+                    if (modal) modal.classList.remove('active');
+                    alert('Cadastro do cliente atualizado com sucesso!');
+                    await renderSuperadminPanel();
+                } else {
+                    throw new Error('Erro retornado pelo banco de dados.');
+                }
+            } catch (err) {
+                console.error(err);
+                if (errEl) {
+                    errEl.textContent = 'Erro ao salvar alterações: ' + err.message;
+                    errEl.classList.remove('hidden');
+                }
+            } finally {
+                btnEditFamilyConfirm.disabled = false;
+                btnEditFamilyConfirm.innerHTML = originalText;
+                lucide.createIcons();
             }
         };
     }
@@ -4447,9 +4969,8 @@ function animateValue(element, targetVal, duration = 800) {
 // ============ SMART INSIGHTS ENGINE ============
 function generateSmartInsights(currentTxs, prevTxs, goal) {
     const insights = [];
-    const currentExpensesRaw = currentTxs.filter(t => t.type === 'expense');
-    const currentExpenses = currentExpensesRaw.map(t => t.category === 'Pagamento de Fatura' ? { ...t, category: 'Cartão de Crédito' } : t);
-    const prevExpenses = prevTxs.filter(t => t.type === 'expense');
+    const currentExpenses = currentTxs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura');
+    const prevExpenses = prevTxs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura');
     
     const currTotal = currentExpenses.reduce((sum, t) => sum + t.amount, 0);
     const prevTotal = prevExpenses.reduce((sum, t) => sum + t.amount, 0);
@@ -4783,7 +5304,7 @@ function updateDailyChart(txs, month, year) {
     
     const dailyData = new Array(daysInMonth).fill(0);
     
-    txs.filter(t => t.type === 'expense').forEach(t => {
+    txs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura').forEach(t => {
         const d = new Date(t.date).getDate();
         if (d >= 1 && d <= daysInMonth) {
             dailyData[d-1] += t.amount;
@@ -4864,7 +5385,7 @@ function updateDashboardCategoryChart(txs) {
     if (!ctx) return;
 
     const catMap = {};
-    txs.filter(t => t.type === 'expense').forEach(t => {
+    txs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura').forEach(t => {
         const cat = t.category || 'Outros';
         catMap[cat] = (catMap[cat] || 0) + t.amount;
     });
@@ -4926,8 +5447,8 @@ function updateDashboardTrendChart(allTxs) {
             const d = new Date(t.date);
             return d.getMonth() === m && d.getFullYear() === y;
         });
-        incData.push(mTxs.filter(t => t.type === 'income').reduce((s,t) => s + t.amount, 0));
-        expData.push(mTxs.filter(t => t.type === 'expense').reduce((s,t) => s + t.amount, 0));
+        incData.push(mTxs.filter(t => t.type === 'income' && t.category !== 'Pagamento de Fatura').reduce((s,t) => s + t.amount, 0));
+        expData.push(mTxs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura').reduce((s,t) => s + t.amount, 0));
     });
 
     if (dashTrendChart) dashTrendChart.destroy();
@@ -6454,8 +6975,8 @@ function setupAIChat() {
             const valeExp     = txs.filter(isValeT).filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
             const valeBalance = valeInc - valeExp;
 
-            const totalInc = txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
-            const totalExp = txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+            const totalInc = txs.filter(t=>t.type==='income' && t.category !== 'Pagamento de Fatura').reduce((s,t)=>s+t.amount,0);
+            const totalExp = txs.filter(t=>t.type==='expense' && t.category !== 'Pagamento de Fatura').reduce((s,t)=>s+t.amount,0);
 
             // Card balance (total owed across all months up to current)
             const accumAllTxs = allTxs.filter(t => {
@@ -6472,7 +6993,7 @@ function setupAIChat() {
 
             // Calculate top categories
             const catMap = {};
-            txs.filter(t=>t.type==='expense').forEach(t=>catMap[t.category]=(catMap[t.category]||0)+t.amount);
+            txs.filter(t=>t.type==='expense' && t.category !== 'Pagamento de Fatura').forEach(t=>catMap[t.category]=(catMap[t.category]||0)+t.amount);
             const topCategories = Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
 
             // Card-level breakdown for AI context
