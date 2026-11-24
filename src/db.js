@@ -352,10 +352,10 @@ export const db = {
         return true;
     },
 
-    async addSavingsGoal(name, target, image = '') {
+    async addSavingsGoal(name, target, image = '', bank = '') {
         const master = await this.getMaster();
         if (!master.savingsGoals) master.savingsGoals = [];
-        master.savingsGoals.push({ id: Date.now().toString(), name, target: parseFloat(target) || 0, image });
+        master.savingsGoals.push({ id: Date.now().toString(), name, target: parseFloat(target) || 0, image, bank });
         await this.saveMaster(master);
         return true;
     },
@@ -391,22 +391,39 @@ export const db = {
     async addCard(card) {
         const master = await this.getMaster();
         if (!master.cards) master.cards = [];
-        master.cards.push(card);
+        const cardObj = {
+            id: card.id || ('card_' + Date.now()),
+            name: (card.name || '').trim(),
+            brand: card.brand || 'Outro',
+            closingDay: parseInt(card.closingDay, 10) || 5,
+            dueDay: parseInt(card.dueDay, 10) || 12,
+            limit: parseFloat(card.limit) || 0,
+            color: card.color || '#6366f1'
+        };
+        master.cards.push(cardObj);
         await this.saveMaster(master);
-        return card;
+        return cardObj;
     },
     async updateCard(card) {
         const master = await this.getMaster();
         if (!master.cards) master.cards = [];
-        const idx = master.cards.findIndex(c => c.id === card.id);
-        if (idx !== -1) master.cards[idx] = card;
+        const idx = master.cards.findIndex(c => c.id === card.id || (c.name && c.name.toLowerCase().trim() === (card.name || '').toLowerCase().trim()));
+        if (idx !== -1) {
+            master.cards[idx] = {
+                ...master.cards[idx],
+                ...card,
+                closingDay: parseInt(card.closingDay, 10) || master.cards[idx].closingDay || 5,
+                dueDay: parseInt(card.dueDay, 10) || master.cards[idx].dueDay || 12,
+                limit: card.limit !== undefined ? parseFloat(card.limit) : (master.cards[idx].limit || 0)
+            };
+        }
         await this.saveMaster(master);
         return card;
     },
     async deleteCard(id) {
         const master = await this.getMaster();
         if (master.cards) {
-            master.cards = master.cards.filter(c => c.id !== id);
+            master.cards = master.cards.filter(c => c.id !== id && c.name !== id);
             await this.saveMaster(master);
         }
         return true;
@@ -420,8 +437,8 @@ export const db = {
     async addAccount(accountName) {
         const master = await this.getMaster();
         if (!master.accounts) master.accounts = [];
-        const cleanName = accountName.trim();
-        if (!master.accounts.includes(cleanName)) {
+        const cleanName = (typeof accountName === 'string' ? accountName : (accountName && accountName.name ? accountName.name : '')).trim();
+        if (cleanName && !master.accounts.some(a => (typeof a === 'string' ? a.trim() : a.name.trim()).toLowerCase() === cleanName.toLowerCase())) {
             master.accounts.push(cleanName);
             await this.saveMaster(master);
         }
@@ -430,7 +447,11 @@ export const db = {
     async deleteAccount(accountName) {
         const master = await this.getMaster();
         if (master.accounts) {
-            master.accounts = master.accounts.filter(a => a !== accountName);
+            const target = (accountName || '').toLowerCase().trim();
+            master.accounts = master.accounts.filter(a => {
+                const aName = (typeof a === 'string' ? a : a.name || '').toLowerCase().trim();
+                return aName !== target;
+            });
             await this.saveMaster(master);
         }
         return true;

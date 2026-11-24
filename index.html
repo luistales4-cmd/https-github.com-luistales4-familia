@@ -226,6 +226,7 @@
                     <i data-lucide="key-round" style="width:14px;height:14px;color:var(--text-muted);opacity:0.6;margin-left:2px;"></i>
                 </div>
                 <div class="header-actions">
+                    <button class="icon-btn" id="btn-header-accounts" title="Gerenciar Contas Bancárias" style="color: #60a5fa;"><i data-lucide="landmark"></i></button>
                     <button class="icon-btn" id="cloud-status-btn" title="Status de Conexão"><i data-lucide="cloud"></i></button>
                     <button class="icon-btn" id="sync-btn" title="Sincronizar"><i data-lucide="refresh-cw"></i></button>
                     <button class="icon-btn" id="import-btn" title="Importar Fatura CSV/OFX"><i data-lucide="upload-cloud"></i></button>
@@ -266,9 +267,13 @@
                     </div>
 
                     <div class="summary-cards">
-                        <div class="glass-card balance-card month cash stagger-1">
-                            <span class="label">Saldo Dinheiro</span>
+                        <div class="glass-card balance-card month cash stagger-1" id="card-clickable-accounts" style="cursor: pointer;" title="Clique para ver o detalhamento por conta bancária">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span class="label">Saldo em Contas</span>
+                                <i data-lucide="chevron-right" style="width: 14px; height: 14px; color: var(--text-muted); opacity: 0.7;"></i>
+                            </div>
                             <h2 id="total-balance">R$ 0,00</h2>
+                            <small id="accounts-preview-sub" style="display: block; font-size: 0.7rem; color: var(--text-secondary); margin-top: 0.25rem;">Ver bancos cadastrados</small>
                         </div>
                         <div class="glass-card balance-card month vale stagger-2">
                             <span class="label">Saldo Vale</span>
@@ -277,6 +282,7 @@
                         <div class="glass-card balance-card savings stagger-3">
                             <span class="label">Total em Reserva</span>
                             <h2 id="savings-total-balance">R$ 0,00</h2>
+                            <small id="savings-banks-preview" style="display: block; font-size: 0.7rem; color: var(--text-secondary); margin-top: 0.25rem;"></small>
                         </div>
                     </div>
 
@@ -528,10 +534,13 @@
                         </select>
                         <select id="card-year-select" class="month-select" style="min-width: 80px;"></select>
                         
-                        <div style="width: 100%; display: flex; justify-content: center; margin-top: 0.5rem;">
-                            <select id="card-account-filter" class="month-select" style="background: var(--surface-glass); width: 100%; max-width: 300px; padding: 0.5rem;">
+                        <div style="width: 100%; display: flex; justify-content: center; align-items: center; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap;">
+                            <select id="card-account-filter" class="month-select" style="background: var(--surface-glass); width: 100%; max-width: 260px; padding: 0.5rem;">
                                 <option value="">💳 Todos os Cartões</option>
                             </select>
+                            <button id="btn-manage-cards" style="padding: 0.5rem 0.8rem; font-size: 0.8rem; border-radius: 8px; background: rgba(99,102,241,0.2); border: 1px solid rgba(99,102,241,0.4); color: #a5b4fc; cursor: pointer; display: flex; align-items: center; gap: 0.35rem; font-weight: 600;" title="Gerenciar datas de fechamento e vencimento dos cartões">
+                                <i data-lucide="settings" style="width: 14px; height: 14px;"></i> Cartões
+                            </button>
                         </div>
                     </div>
 
@@ -563,6 +572,27 @@
                                 </div>
                             </div>
                             <div id="card-balance-breakdown" style="display: none; margin-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 0.75rem;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Gráficos Exclusivos do Cartão de Crédito -->
+                    <div style="display: grid; grid-template-columns: 1fr; gap: 1rem; margin-bottom: 1rem;">
+                        <div class="glass-card chart-card" style="padding: 1.25rem;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+                                <h3 style="margin: 0; font-size: 0.95rem; color: #fff;">🏷️ Gastos no Cartão por Categoria</h3>
+                            </div>
+                            <div class="canvas-wrap" style="height: 200px;">
+                                <canvas id="cardCategoryChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="glass-card chart-card" style="padding: 1.25rem;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+                                <h3 style="margin: 0; font-size: 0.95rem; color: #fff;">📊 Evolução das Faturas (6 Meses)</h3>
+                            </div>
+                            <div class="canvas-wrap" style="height: 180px;">
+                                <canvas id="cardInvoiceTrendChart"></canvas>
+                            </div>
                         </div>
                     </div>
 
@@ -714,21 +744,34 @@
                 <form id="transaction-form" class="transaction-form">
                     <div class="type-selector" style="margin-bottom: 1.25rem;">
                         <label class="radio-tab">
-                            <input type="radio" name="payment_method" value="dinheiro" checked>
-                            <span>Dinheiro</span>
-                        </label>
-                        <label class="radio-tab">
-                            <input type="radio" name="payment_method" value="vale">
-                            <span>Vale</span>
+                            <input type="radio" name="payment_method" value="conta" checked>
+                            <span>Conta / Banco</span>
                         </label>
                         <label class="radio-tab">
                             <input type="radio" name="payment_method" value="cartao">
                             <span>Cartão</span>
                         </label>
                         <label class="radio-tab">
-                            <input type="radio" name="payment_method" value="conta">
-                            <span>Conta</span>
+                            <input type="radio" name="payment_method" value="vale">
+                            <span>Vale</span>
                         </label>
+                        <label class="radio-tab">
+                            <input type="radio" name="payment_method" value="dinheiro">
+                            <span>Espécie</span>
+                        </label>
+                    </div>
+
+                    <!-- Seleção de Conta Dinâmica -->
+                    <div id="account-selection-group" class="form-group" style="margin-bottom: 1.25rem;">
+                        <label>Selecione a Conta / Banco</label>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <select id="t-account-name" style="flex: 1; padding: 0.5rem; background: rgba(0,0,0,0.3); color: white; border: 1px solid var(--border-glass); border-radius: 8px;">
+                                <!-- Dinâmico -->
+                            </select>
+                            <button type="button" id="btn-add-new-account" class="icon-btn-add" style="width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--border-glass); background: rgba(255,255,255,0.05); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Adicionar Nova Conta">
+                                <i data-lucide="plus"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Seleção de Cartão Dinâmica -->
@@ -739,19 +782,6 @@
                                 <!-- Dinâmico -->
                             </select>
                             <button type="button" id="btn-add-new-card" class="icon-btn-add" style="width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--border-glass); background: rgba(255,255,255,0.05); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Adicionar Novo Cartão">
-                                <i data-lucide="plus"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Seleção de Conta Dinâmica -->
-                    <div id="account-selection-group" class="form-group hidden" style="margin-bottom: 1.25rem;">
-                        <label>Selecione a Conta</label>
-                        <div style="display: flex; gap: 0.5rem;">
-                            <select id="t-account-name" style="flex: 1; padding: 0.5rem; background: rgba(0,0,0,0.3); color: white; border: 1px solid var(--border-glass); border-radius: 8px;">
-                                <!-- Dinâmico -->
-                            </select>
-                            <button type="button" id="btn-add-new-account" class="icon-btn-add" style="width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--border-glass); background: rgba(255,255,255,0.05); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Adicionar Nova Conta">
                                 <i data-lucide="plus"></i>
                             </button>
                         </div>
@@ -857,6 +887,12 @@
                         <div class="form-group">
                             <label>Valor Necessário (R$)</label>
                             <input type="number" id="g-dream-target" placeholder="0,00" step="0.01">
+                        </div>
+                        <div class="form-group">
+                            <label>Banco / Onde está guardada a Reserva</label>
+                            <select id="g-dream-bank" style="width: 100%; padding: 0.5rem; background: rgba(0,0,0,0.3); color: white; border: 1px solid var(--border-glass); border-radius: 8px;">
+                                <!-- Preenchido dinamicamente com as contas bancárias -->
+                            </select>
                         </div>
                         <div class="form-group">
                             <label>Imagem do Sonho (URL opcional)</label>
@@ -1355,10 +1391,18 @@
                     </div>
                 </div>
 
-                <!-- Date selection -->
-                <div class="form-group" style="margin-bottom: 1rem;">
-                    <label style="font-size: 0.8rem; color: var(--text-primary); font-weight: 600; display: block; margin-bottom: 0.4rem;">Data do Pagamento</label>
-                    <input type="date" id="mp-date" style="width: 100%; padding: 0.5rem; background: rgba(0,0,0,0.3); color: white; border: 1px solid var(--border-glass); border-radius: 8px; box-sizing: border-box;" required>
+                <!-- Date and Source Account selection -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem;">
+                    <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 0.8rem; color: var(--text-primary); font-weight: 600; display: block; margin-bottom: 0.4rem;">Data do Pagamento</label>
+                        <input type="date" id="mp-date" style="width: 100%; padding: 0.5rem; background: rgba(0,0,0,0.3); color: white; border: 1px solid var(--border-glass); border-radius: 8px; box-sizing: border-box;" required>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                        <label style="font-size: 0.8rem; color: var(--text-primary); font-weight: 600; display: block; margin-bottom: 0.4rem;">Debitar da Conta / Banco</label>
+                        <select id="mp-bank-source" style="width: 100%; padding: 0.5rem; background: rgba(0,0,0,0.3); color: white; border: 1px solid var(--border-glass); border-radius: 8px; box-sizing: border-box;">
+                            <!-- Preenchido via JS com as contas bancárias -->
+                        </select>
+                    </div>
                 </div>
 
                 <!-- Info text -->
@@ -1547,6 +1591,85 @@
                     </p>
                     <div id="reseller-report-content">
                         <!-- Populado dinamicamente -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: GERENCIAR CONTAS BANCÁRIAS -->
+        <div id="modal-manage-accounts" class="modal-overlay">
+            <div class="glass-modal" style="max-width: 520px; width: 95%;">
+                <div class="modal-header">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <i data-lucide="landmark" style="color: var(--accent-blue);"></i>
+                        <h3 style="margin: 0;">Contas Bancárias</h3>
+                    </div>
+                    <button class="close-btn" data-close><i data-lucide="x"></i></button>
+                </div>
+                
+                <div style="padding: 0.5rem 0;">
+                    <p style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0; margin-bottom: 1rem;">
+                        Cadastre e gerencie suas contas bancárias (ex: Nubank, Itaú, Bradesco, Inter, Carteira). O saldo em dinheiro no início é a soma de todos os seus bancos.
+                    </p>
+
+                    <!-- Form de Adicionar Conta -->
+                    <form id="form-add-bank-account" style="background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 12px; border: 1px solid var(--border-glass); margin-bottom: 1.25rem;">
+                        <div style="display: flex; gap: 0.5rem;">
+                            <input type="text" id="new-bank-account-name" placeholder="Nome do banco/conta (ex: Nubank)" style="flex: 1; padding: 0.5rem 0.75rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-glass); color: #fff; border-radius: 8px; font-size: 0.85rem;" required>
+                            <button type="submit" class="submit-btn" style="width: auto; padding: 0.5rem 1rem; margin: 0; font-size: 0.85rem; border-radius: 8px; display: flex; align-items: center; gap: 0.35rem;">
+                                <i data-lucide="plus"></i> Adicionar
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Detalhamento de Saldo por Conta -->
+                    <h4 style="font-size: 0.85rem; color: var(--text-secondary); margin: 0 0 0.5rem 0; text-transform: uppercase; font-weight: 700;">Saldos por Conta</h4>
+                    <div id="bank-accounts-list" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 280px; overflow-y: auto;">
+                        <!-- Preenchido via JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: GERENCIAR CARTÕES (FECHAMENTO E VENCIMENTO) -->
+        <div id="modal-manage-cards" class="modal-overlay">
+            <div class="glass-modal" style="max-width: 550px; width: 95%; max-height: 85vh; display: flex; flex-direction: column;">
+                <div class="modal-header">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <i data-lucide="credit-card" style="color: #818cf8;"></i>
+                        <h3 style="margin: 0;">Configuração de Cartões</h3>
+                    </div>
+                    <button class="close-btn" data-close><i data-lucide="x"></i></button>
+                </div>
+                
+                <div style="padding: 0.5rem 0; overflow-y: auto; flex: 1;">
+                    <p style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0; margin-bottom: 1rem;">
+                        Defina o <strong>Dia de Fechamento</strong> (virada da fatura) e o <strong>Dia de Vencimento</strong> para cada cartão. Compras após o fechamento entram automaticamente no mês seguinte.
+                    </p>
+
+                    <!-- Form de Novo Cartão -->
+                    <form id="form-add-credit-card" style="background: rgba(0,0,0,0.2); padding: 0.85rem; border-radius: 12px; border: 1px solid var(--border-glass); margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.6rem;">
+                        <div style="font-weight: 600; font-size: 0.85rem; color: #fff;">Cadastrar Novo Cartão:</div>
+                        <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0.5rem;">
+                            <input type="text" id="new-card-input-name" placeholder="Nome (ex: Nubank)" style="padding: 0.45rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; font-size: 0.82rem;" required>
+                            <div>
+                                <label style="font-size: 0.68rem; color: var(--text-secondary); display: block; margin-bottom: 2px;">Fechamento</label>
+                                <input type="number" id="new-card-input-closing" placeholder="Dia (ex: 5)" min="1" max="31" value="5" style="width: 100%; padding: 0.45rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; font-size: 0.82rem; box-sizing: border-box;" required>
+                            </div>
+                            <div>
+                                <label style="font-size: 0.68rem; color: var(--text-secondary); display: block; margin-bottom: 2px;">Vencimento</label>
+                                <input type="number" id="new-card-input-due" placeholder="Dia (ex: 12)" min="1" max="31" value="12" style="width: 100%; padding: 0.45rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border-glass); color: #fff; border-radius: 6px; font-size: 0.82rem; box-sizing: border-box;" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="submit-btn" style="height: 34px; margin-top: 0.2rem; padding: 0; font-size: 0.82rem; border-radius: 6px;">
+                            <i data-lucide="plus"></i> Cadastrar Cartão
+                        </button>
+                    </form>
+
+                    <!-- Lista de Cartões Configurados -->
+                    <h4 style="font-size: 0.85rem; color: var(--text-secondary); margin: 0 0 0.5rem 0; text-transform: uppercase; font-weight: 700;">Cartões Cadastrados</h4>
+                    <div id="credit-cards-config-list" style="display: flex; flex-direction: column; gap: 0.6rem;">
+                        <!-- Preenchido via JS -->
                     </div>
                 </div>
             </div>

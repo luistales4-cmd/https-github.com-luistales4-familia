@@ -50,6 +50,8 @@ window.addEventListener('unhandledrejection', (event) => {
 });
 
 let categoryChart = null;
+let cardCategoryChart = null;
+let cardInvoiceTrendChart = null;
 let dailyChart = null;
 let dashCategoryChart = null;
 let dashTrendChart = null;
@@ -986,6 +988,7 @@ async function initializeApp() {
     setupContasView();
     setupPDFReport();
     setupChangePasswordModal();
+    setupBankAccountsAndCardsManagement();
     // Header logout
     document.getElementById('header-logout-btn').onclick = () => {
         if (confirm('Deseja sair da conta?')) { db.logout(); location.reload(); }
@@ -1628,6 +1631,28 @@ async function renderDashboard() {
     const totalRedeemed = allTxs.filter(t => t.category === 'Resgate de Investimento').reduce((s,t) => s + t.amount, 0);
     const totalSavings  = totalInvested - totalRedeemed;
 
+    // Resumo de bancos cadastrados para a legenda da reserva e contas
+    const registeredAccounts = masterConfig && masterConfig.accounts ? masterConfig.accounts.map(a => typeof a === 'string' ? a : a.name) : [];
+    const accountsSubEl = document.getElementById('accounts-preview-sub');
+    if (accountsSubEl) {
+        if (registeredAccounts.length > 0) {
+            accountsSubEl.textContent = `${registeredAccounts.length} conta(s): ${registeredAccounts.slice(0, 2).join(', ')}${registeredAccounts.length > 2 ? '...' : ''}`;
+        } else {
+            accountsSubEl.textContent = 'Toque para gerenciar contas';
+        }
+    }
+
+    const savingsBanksEl = document.getElementById('savings-banks-preview');
+    if (savingsBanksEl) {
+        const dreams = masterConfig && masterConfig.savingsGoals ? masterConfig.savingsGoals : [];
+        const banksUsed = [...new Set(dreams.map(d => d.bank).filter(Boolean))];
+        if (banksUsed.length > 0) {
+            savingsBanksEl.textContent = `Em: ${banksUsed.join(', ')}`;
+        } else {
+            savingsBanksEl.textContent = '';
+        }
+    }
+
     document.getElementById('current-group-name').textContent = user ? user.familyName : 'AL Soluções Web';
 
     const totalBalanceEl = document.getElementById('total-balance');
@@ -2195,7 +2220,9 @@ function renderTopCategories(categories, total) {
 }
 
 function updateCategoryChart(categories) {
-    const ctx = document.getElementById('categoryChart').getContext('2d');
+    const el = document.getElementById('categoryChart');
+    if (!el) return;
+    const ctx = el.getContext('2d');
     const labels = Object.keys(categories);
     const data   = Object.values(categories);
     if (categoryChart) categoryChart.destroy();
@@ -2210,6 +2237,115 @@ function updateCategoryChart(categories) {
         options: { responsive: true, maintainAspectRatio: false,
             plugins: { legend: { position:'bottom', labels:{ color:'#94a3b8', font:{ size:10 } } } },
             cutout: '70%' }
+    });
+}
+
+// Gráficos Exclusivos do Cartão de Crédito
+function updateCardCategoryChart(categories) {
+    const el = document.getElementById('cardCategoryChart');
+    if (!el) return;
+    const ctx = el.getContext('2d');
+    const labels = Object.keys(categories);
+    const data   = Object.values(categories);
+    if (cardCategoryChart) cardCategoryChart.destroy();
+    cardCategoryChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: labels.length ? labels : ['Sem compras no cartão'],
+            datasets: [{
+                data: data.length ? data : [1],
+                backgroundColor: ['#818cf8', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6'],
+                borderWidth: 0,
+                spacing: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: { color: '#94a3b8', font: { size: 10 } }
+                }
+            },
+            cutout: '65%'
+        }
+    });
+}
+
+function updateCardInvoiceTrendChart(allCardTxs, selectedMonth, selectedYear) {
+    const el = document.getElementById('cardInvoiceTrendChart');
+    if (!el) return;
+    const ctx = el.getContext('2d');
+    
+    // Gerar últimos 6 meses até o mês selecionado
+    const labels = [];
+    const invoiceTotals = [];
+    const paymentTotals = [];
+    const monthNamesShort = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+    for (let i = 5; i >= 0; i--) {
+        const d = new Date(selectedYear, selectedMonth - i, 1);
+        const m = d.getMonth();
+        const y = d.getFullYear();
+        labels.push(`${monthNamesShort[m]}/${String(y).slice(2)}`);
+
+        const txsInM = allCardTxs.filter(t => {
+            const td = new Date(t.date);
+            return td.getMonth() === m && td.getFullYear() === y;
+        });
+
+        const compras = txsInM.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura').reduce((s, t) => s + t.amount, 0);
+        const pagtos = txsInM.filter(t => t.category === 'Pagamento de Fatura' || t.type === 'income').reduce((s, t) => s + t.amount, 0);
+
+        invoiceTotals.push(compras);
+        paymentTotals.push(pagtos);
+    }
+
+    if (cardInvoiceTrendChart) cardInvoiceTrendChart.destroy();
+    cardInvoiceTrendChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'Compras',
+                    data: invoiceTotals,
+                    backgroundColor: 'rgba(239, 68, 68, 0.75)',
+                    borderRadius: 6
+                },
+                {
+                    label: 'Pagamentos',
+                    data: paymentTotals,
+                    backgroundColor: 'rgba(16, 185, 129, 0.75)',
+                    borderRadius: 6
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { color: '#94a3b8', font: { size: 10 } }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { color: '#94a3b8', font: { size: 10 } }
+                },
+                y: {
+                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                    ticks: {
+                        color: '#94a3b8',
+                        font: { size: 9 },
+                        callback: (v) => 'R$' + v
+                    }
+                }
+            }
+        }
     });
 }
 
@@ -3721,8 +3857,19 @@ function setupGlobalEvents() {
 
     const btnAddGoal = document.getElementById('btn-add-multi-goal');
     if(btnAddGoal) {
-        btnAddGoal.onclick = () => {
+        btnAddGoal.onclick = async () => {
             updateCategoryOptionsForm('g-category', 'expense');
+            // Popula os bancos cadastrados para a reserva
+            const bankSelect = document.getElementById('g-dream-bank');
+            if (bankSelect) {
+                const accounts = await db.getAccounts(true);
+                const accNames = accounts.map(a => typeof a === 'string' ? a : a.name).filter(Boolean);
+                if (accNames.length > 0) {
+                    bankSelect.innerHTML = accNames.map(a => `<option value="${a}">🏦 ${a}</option>`).join('');
+                } else {
+                    bankSelect.innerHTML = '<option value="Conta Principal">🏦 Conta Principal</option>';
+                }
+            }
             document.getElementById('modal-goal').classList.add('active');
         };
     }
@@ -3759,6 +3906,16 @@ function setupNavigation() {
     document.getElementById('add-transaction-btn').onclick = async () => {
         document.getElementById('modal-transaction').classList.add('active');
         document.getElementById('t-date').value = new Date().toISOString().split('T')[0];
+        // Por padrão foca em Conta / Banco
+        const form = document.getElementById('transaction-form');
+        if (form) {
+            const contaRadio = form.querySelector('input[name="payment_method"][value="conta"]');
+            if (contaRadio) contaRadio.checked = true;
+            const cardGroup = document.getElementById('card-selection-group');
+            const accountGroup = document.getElementById('account-selection-group');
+            if (cardGroup) cardGroup.classList.add('hidden');
+            if (accountGroup) accountGroup.classList.remove('hidden');
+        }
         await populateCardsAndAccountsOptions();
     };
 }
@@ -3986,6 +4143,14 @@ async function renderCardView(updateFilterOptions = true) {
         };
     }
 
+    // Atualiza gráficos exclusivos do Cartão de Crédito
+    const cardCategories = {};
+    filteredMonthTxs.filter(t => t.type === 'expense' && t.category !== 'Pagamento de Fatura').forEach(t => {
+        cardCategories[t.category] = (cardCategories[t.category] || 0) + t.amount;
+    });
+    updateCardCategoryChart(cardCategories);
+    updateCardInvoiceTrendChart(allCardTxs, cardMonth, cardYear);
+
     // Renderiza lista de transações do cartão
     const container = document.getElementById('card-transactions');
     if (filteredMonthTxs.length === 0) {
@@ -4060,6 +4225,17 @@ async function openMultiPayModal(invoiceTotal, allCardTxs, accumTxs, activeCardF
 
     const master = await db.getMaster();
     const registeredCards = master && master.cards || [];
+    const registeredAccounts = master && master.accounts ? master.accounts.map(a => typeof a === 'string' ? a : a.name).filter(Boolean) : [];
+
+    // Preenche select de conta de débito (mp-bank-source)
+    const bankSourceSelect = document.getElementById('mp-bank-source');
+    if (bankSourceSelect) {
+        if (registeredAccounts.length > 0) {
+            bankSourceSelect.innerHTML = registeredAccounts.map(a => `<option value="${a}">🏦 ${a}</option>`).join('');
+        } else {
+            bankSourceSelect.innerHTML = '<option value="Conta Principal">🏦 Conta Principal</option>';
+        }
+    }
     const getCanonicalCardName = (name) => {
         const clean = name.trim();
         const found = registeredCards.find(c => c && c.name && normalizeString(c.name) === normalizeString(clean));
@@ -4292,10 +4468,14 @@ async function submitMultiPay() {
     lucide.createIcons();
 
     try {
+        const bankSourceEl = document.getElementById('mp-bank-source');
+        const bankSource = bankSourceEl ? bankSourceEl.value : '';
+
         // Create one transaction per card payment
         const txList = payments.map(p => {
             let desc = 'Pagamento de Fatura';
             if (p.cardName) desc += ` [Conta: ${p.cardName}]`;
+            if (bankSource) desc += ` [Origem: ${bankSource}]`;
             return {
                 date: paymentDate.toISOString(),
                 description: desc,
@@ -4329,6 +4509,235 @@ async function submitMultiPay() {
         btn.disabled = false;
         btn.innerHTML = '<i data-lucide="check-circle" style="width:18px;height:18px;"></i> Confirmar Pagamentos';
         lucide.createIcons();
+    }
+}
+
+// ============ GERENCIAMENTO DE CONTAS E CARTÕES ============
+async function renderBankAccountsModal() {
+    const listEl = document.getElementById('bank-accounts-list');
+    if (!listEl) return;
+
+    const [allTxs, masterConfig] = await Promise.all([
+        db.getTransactions(),
+        db.getMaster()
+    ]);
+
+    const registeredAccounts = masterConfig && masterConfig.accounts ? masterConfig.accounts.map(a => typeof a === 'string' ? a : a.name).filter(Boolean) : [];
+    
+    // Contas encontradas nas transações
+    const txAccounts = new Set();
+    const cardNames = (masterConfig && masterConfig.cards || []).map(c => c.name.toLowerCase().trim());
+    allTxs.forEach(t => {
+        const m = (t.description || '').match(/\[conta:\s*([^\]]+)\]/i);
+        if (m) {
+            const acc = m[1].trim();
+            if (!isCardTransaction(t, cardNames)) {
+                txAccounts.add(acc);
+            }
+        }
+    });
+
+    const combined = new Set([...registeredAccounts, ...txAccounts]);
+    if (combined.size === 0) {
+        combined.add('Conta Principal');
+    }
+
+    const sortedAccounts = Array.from(combined).sort();
+
+    // Helper para identificar gastos que não afetam o saldo dinheiro (Cartão)
+    const isExcludedFromCash = (t) => {
+        if (t.category === 'Pagamento de Fatura') return false;
+        return isCardTransaction(t, cardNames);
+    };
+    const isVale = (t) => t.category === 'Vale Alimentação' || (t.description && t.description.includes(' [VA]'));
+
+    listEl.innerHTML = sortedAccounts.map(accName => {
+        // Calcula o saldo desta conta específica
+        const accTxs = allTxs.filter(t => {
+            if (isVale(t) || isExcludedFromCash(t)) return false;
+            const desc = t.description || '';
+            const m = desc.match(/\[conta:\s*([^\]]+)\]/i);
+            const mOrigem = desc.match(/\[origem:\s*([^\]]+)\]/i);
+            
+            if (mOrigem && mOrigem[1].trim().toLowerCase() === accName.toLowerCase()) return true;
+            if (m) return m[1].trim().toLowerCase() === accName.toLowerCase();
+            // Lançamentos sem tag caem na primeira conta ou Conta Principal
+            return accName === 'Conta Principal' || accName === sortedAccounts[0];
+        });
+
+        const income = accTxs.filter(t => t.type === 'income' && t.category !== 'Pagamento de Fatura').reduce((s, t) => s + t.amount, 0);
+        const expense = accTxs.filter(t => (t.type === 'expense' && t.category !== 'Pagamento de Fatura') || t.category === 'Pagamento de Fatura').reduce((s, t) => s + t.amount, 0);
+        const bal = income - expense;
+
+        const isCustom = registeredAccounts.includes(accName);
+
+        return `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0.85rem; background: rgba(0,0,0,0.25); border-radius: 10px; border: 1px solid var(--border-glass);">
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(59,130,246,0.15); display: flex; align-items: center; justify-content: center; color: var(--accent-blue);">
+                        <i data-lucide="landmark" style="width: 16px; height: 16px;"></i>
+                    </div>
+                    <div>
+                        <div style="font-weight: 600; font-size: 0.9rem; color: #fff;">${accName}</div>
+                        <div style="font-size: 0.7rem; color: var(--text-secondary);">${accTxs.length} lançamento(s)</div>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <div style="text-align: right;">
+                        <span style="font-weight: 700; font-size: 0.95rem; color: ${bal >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'}">
+                            ${formatCurrency(bal)}
+                        </span>
+                    </div>
+                    ${isCustom ? `
+                        <button class="btn-delete-bank-account" data-acc="${accName}" style="background: none; border: none; color: var(--accent-red); cursor: pointer; padding: 4px; opacity: 0.6;" title="Remover conta">
+                            <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i>
+                        </button>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    // Wire delete buttons
+    listEl.querySelectorAll('.btn-delete-bank-account').forEach(btn => {
+        btn.onclick = async () => {
+            const accName = btn.dataset.acc;
+            if (confirm(`Remover a conta "${accName}"? (Lançamentos anteriores não serão apagados)`)) {
+                await db.deleteAccount(accName);
+                await renderBankAccountsModal();
+                await populateCardsAndAccountsOptions();
+                await renderDashboard();
+            }
+        };
+    });
+
+    lucide.createIcons();
+}
+
+async function renderCreditCardsConfigModal() {
+    const listEl = document.getElementById('credit-cards-config-list');
+    if (!listEl) return;
+
+    const masterConfig = await db.getMaster();
+    const cards = masterConfig && masterConfig.cards ? masterConfig.cards : [];
+
+    if (cards.length === 0) {
+        listEl.innerHTML = '<p class="label" style="text-align:center; padding: 1rem;">Nenhum cartão cadastrado ainda. Use o formulário acima para adicionar seu primeiro cartão!</p>';
+        return;
+    }
+
+    listEl.innerHTML = cards.map(c => `
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem; background: rgba(0,0,0,0.25); border-radius: 10px; border: 1px solid var(--border-glass);">
+            <div style="display: flex; align-items: center; gap: 0.6rem;">
+                <div style="width: 36px; height: 36px; border-radius: 8px; background: rgba(99,102,241,0.2); display: flex; align-items: center; justify-content: center; color: #818cf8;">
+                    <i data-lucide="credit-card" style="width: 18px; height: 18px;"></i>
+                </div>
+                <div>
+                    <div style="font-weight: 700; font-size: 0.92rem; color: #fff;">${c.name}</div>
+                    <div style="font-size: 0.72rem; color: var(--text-secondary); display: flex; gap: 0.6rem; margin-top: 2px;">
+                        <span>🔒 Fecha dia: <strong style="color: #cbd5e1;">${c.closingDay || 5}</strong></span>
+                        <span>💳 Vence dia: <strong style="color: #cbd5e1;">${c.dueDay || 12}</strong></span>
+                    </div>
+                </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <button class="btn-delete-card-config" data-card-id="${c.id}" data-card-name="${c.name}" style="background: none; border: none; color: var(--accent-red); cursor: pointer; padding: 4px; opacity: 0.7;" title="Excluir Cartão">
+                    <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i>
+                </button>
+            </div>
+        </div>
+    `).join('');
+
+    listEl.querySelectorAll('.btn-delete-card-config').forEach(btn => {
+        btn.onclick = async () => {
+            const cardId = btn.dataset.cardId;
+            const cardName = btn.dataset.cardName;
+            if (confirm(`Excluir o cartão "${cardName}" das configurações?`)) {
+                await db.deleteCard(cardId);
+                await renderCreditCardsConfigModal();
+                await populateCardsAndAccountsOptions();
+                await renderCardView();
+                await renderDashboard();
+            }
+        };
+    });
+
+    lucide.createIcons();
+}
+
+function setupBankAccountsAndCardsManagement() {
+    // Botão no Header para Contas
+    const btnHeaderAccounts = document.getElementById('btn-header-accounts');
+    const modalAccounts = document.getElementById('modal-manage-accounts');
+    if (btnHeaderAccounts && modalAccounts) {
+        btnHeaderAccounts.onclick = async () => {
+            modalAccounts.classList.add('active');
+            await renderBankAccountsModal();
+        };
+    }
+
+    // Clique no Card Saldo em Contas do Dashboard
+    const cardAccountsClick = document.getElementById('card-clickable-accounts');
+    if (cardAccountsClick && modalAccounts) {
+        cardAccountsClick.onclick = async () => {
+            modalAccounts.classList.add('active');
+            await renderBankAccountsModal();
+        };
+    }
+
+    // Formulário de Adicionar Conta Bancária
+    const formAddAccount = document.getElementById('form-add-bank-account');
+    if (formAddAccount) {
+        formAddAccount.onsubmit = async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('new-bank-account-name');
+            const name = input ? input.value.trim() : '';
+            if (name) {
+                await db.addAccount(name);
+                input.value = '';
+                await renderBankAccountsModal();
+                await populateCardsAndAccountsOptions();
+                await renderDashboard();
+            }
+        };
+    }
+
+    // Botão de Gerenciar Cartões
+    const btnManageCards = document.getElementById('btn-manage-cards');
+    const modalManageCards = document.getElementById('modal-manage-cards');
+    if (btnManageCards && modalManageCards) {
+        btnManageCards.onclick = async () => {
+            modalManageCards.classList.add('active');
+            await renderCreditCardsConfigModal();
+        };
+    }
+
+    // Formulário de Adicionar Cartão com Fechamento e Vencimento
+    const formAddCard = document.getElementById('form-add-credit-card');
+    if (formAddCard) {
+        formAddCard.onsubmit = async (e) => {
+            e.preventDefault();
+            const nameEl = document.getElementById('new-card-input-name');
+            const closingEl = document.getElementById('new-card-input-closing');
+            const dueEl = document.getElementById('new-card-input-due');
+
+            const name = nameEl ? nameEl.value.trim() : '';
+            const closingDay = closingEl ? parseInt(closingEl.value, 10) : 5;
+            const dueDay = dueEl ? parseInt(dueEl.value, 10) : 12;
+
+            if (name) {
+                await db.addCard({
+                    name: name,
+                    closingDay: closingDay,
+                    dueDay: dueDay
+                });
+                nameEl.value = '';
+                await renderCreditCardsConfigModal();
+                await populateCardsAndAccountsOptions();
+                await renderCardView();
+                await renderDashboard();
+            }
+        };
     }
 }
 
@@ -4721,7 +5130,10 @@ function setupTransactionForm() {
             instCheck.checked = false;
             instGroup.classList.add('hidden');
             cardGroup.classList.add('hidden');
-            accountGroup.classList.add('hidden');
+            accountGroup.classList.remove('hidden');
+            // Garante seleção padrão em conta
+            const contaRadio = form.querySelector('input[name="payment_method"][value="conta"]');
+            if (contaRadio) contaRadio.checked = true;
             updateCategoryOptionsForm('t-category', 'expense');
             document.getElementById('modal-transaction').classList.remove('active');
             await renderDashboard();
@@ -4771,11 +5183,12 @@ function setupGoalForm() {
             const name = document.getElementById('g-dream-name').value;
             const tgt = document.getElementById('g-dream-target').value;
             const img = document.getElementById('g-dream-image').value || '';
+            const bank = document.getElementById('g-dream-bank') ? document.getElementById('g-dream-bank').value : '';
             if(!name || !tgt) {
                 alert('Preencha o nome do sonho e o valor necessário.');
                 return;
             }
-            await db.addSavingsGoal(name, tgt, img);
+            await db.addSavingsGoal(name, tgt, img, bank);
         }
 
         form.reset();
@@ -5120,10 +5533,12 @@ function renderMultipleGoals(txsMonth, totalSavings, masterConfig) {
             }
         }
 
+        const bankBadge = dream.bank ? `<span class="label" style="font-size:0.65rem; background: rgba(59,130,246,0.3); border: 1px solid rgba(59,130,246,0.5); color: #93c5fd; padding: 2px 6px; border-radius: 4px; margin-left: 6px;"><i data-lucide="landmark" style="width:10px;height:10px;display:inline-block;vertical-align:middle;margin-right:2px;"></i>${dream.bank}</span>` : '';
+
         dreamsHtml += `
         <div class="dream-card" style="animation-delay:${delayMs}ms; background-image: linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.85) 100%), url('${dreamImage}');">
             <div class="dream-card-header">
-                <div class="dream-card-title"><i data-lucide="star" style="width:16px;height:16px;color:#a855f7;display:inline-block;margin-right:4px;"></i> ${dream.name}</div>
+                <div class="dream-card-title"><i data-lucide="star" style="width:16px;height:16px;color:#a855f7;display:inline-block;margin-right:4px;"></i> ${dream.name} ${bankBadge}</div>
                 <button class="dream-delete-btn" data-delete-dream="${dream.id}" title="Excluir Sonho"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>
             </div>
             <div class="dream-card-body">
