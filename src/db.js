@@ -60,8 +60,13 @@ async function callApi(action, data = null) {
             clearTimeout(timeoutId);
             
             if (window.addDebugLog) window.addDebugLog(`[callApi] Resposta do fetch de /api/db recebida. Status: ${response.status}`);
-            if (!response.ok) {
-                const errText = await response.text();
+
+            // Quando a função serverless não existe, o Netlify devolve o index.html com status 200.
+            // Nesse caso (ou em qualquer 404/5xx) usamos direto o Supabase, sem tentar ler HTML como JSON.
+            const ctype = (response.headers.get('content-type') || '').toLowerCase();
+            const pareceHtml = ctype.includes('text/html');
+            if (!response.ok || pareceHtml) {
+                const errText = pareceHtml ? 'função /api/db não encontrada (resposta HTML)' : await response.text();
                 throw new Error(`Server returned status ${response.status}: ${errText}`);
             }
             return await response.json();
@@ -253,6 +258,16 @@ async function fallbackToSupabaseClient(action, data) {
         return { success: true };
     }
 
+    if (action === 'updateTransaction') {
+        const { id, ...fields } = data;
+        const { error } = await supabase
+            .from('transactions')
+            .update(fields)
+            .eq('id', id);
+        if (error) throw error;
+        return { success: true };
+    }
+
     throw new Error(`Invalid action: ${action}`);
 }
 
@@ -313,6 +328,10 @@ export const db = {
         const key = session ? 'family_' + session.familyId : 'master_data';
         await callApi('saveMaster', { key, value: masterData });
         _cachedMaster = null; // Invalidate cache
+        // Guarda também a cópia local, para o cartão/limite não "sumir" se a rede falhar depois
+        try {
+            if (typeof localStorage !== 'undefined') localStorage.setItem('fam_master', JSON.stringify(masterData));
+        } catch (e) { /* localStorage cheio ou bloqueado: ignora */ }
         return true;
     },
 
@@ -360,6 +379,15 @@ export const db = {
         return true;
     },
 
+    async updateSavingsGoal(id, updates) {
+        const master = await this.getMaster();
+        if (master.savingsGoals) {
+            master.savingsGoals = master.savingsGoals.map(g => g.id === id ? { ...g, ...updates } : g);
+            await this.saveMaster(master);
+        }
+        return true;
+    },
+
     async updateWeeklySavingsGoal(goalAmount) {
         const master = await this.getMaster();
         master.weeklySavingsGoal = parseFloat(goalAmount) || 0;
@@ -389,11 +417,12 @@ export const db = {
         return master.cards || [];
     },
     async addCard(card) {
-        const master = await this.getMaster();
+        const master = await this.getMaster(true);
         if (!master.cards) master.cards = [];
+        const cleanName = (card.name || '').trim();
         const cardObj = {
             id: card.id || ('card_' + Date.now()),
-            name: (card.name || '').trim(),
+            name: cleanName,
             brand: card.brand || 'Outro',
             closingDay: parseInt(card.closingDay, 10) || 5,
             dueDay: parseInt(card.dueDay, 10) || 12,
@@ -401,13 +430,16 @@ export const db = {
             color: card.color || '#6366f1'
         };
         master.cards.push(cardObj);
+        if (master.deletedCardNames && cleanName) {
+            master.deletedCardNames = master.deletedCardNames.filter(n => n.toLowerCase().trim() !== cleanName.toLowerCase());
+        }
         await this.saveMaster(master);
         return cardObj;
     },
     async updateCard(card) {
-        const master = await this.getMaster();
+        const master = await this.getMaster(true);
         if (!master.cards) master.cards = [];
-        const idx = master.cards.findIndex(c => c.id === card.id || (c.name && c.name.toLowerCase().trim() === (card.name || '').toLowerCase().trim()));
+        const idx = master.cards.findIndex(c => String(c.id || '') === String(card.id || '') || (c.name && c.name.toLowerCase().trim() === (card.name || '').toLowerCase().trim()));
         if (idx !== -1) {
             master.cards[idx] = {
                 ...master.cards[idx],
@@ -420,12 +452,44 @@ export const db = {
         await this.saveMaster(master);
         return card;
     },
-    async deleteCard(id) {
-        const master = await this.getMaster();
+    async deleteCard(id, cardName = '') {
+        const master = await this.getMaster(true);
+        const targetId = String(id || '').trim();
+        const targetName = String(cardName || id || '').trim().toLowerCase();
         if (master.cards) {
-            master.cards = master.cards.filter(c => c.id !== id && c.name !== id);
-            await this.saveMaster(master);
+            master.cards = master.cards.filter(c => {
+                const cId = String(c.id || '').trim();
+                const cName = String(c.name || '').trim().toLowerCase();
+                if (targetId && cId && cId === targetId) return false;
+                if (targetName && cName && cName === targetName) return false;
+                return true;
+            });
         }
+        if (targetName) {
+            if (!master.deletedCardNames) master.deletedCardNames = [];
+            if (!master.deletedCardNames.includes(targetName)) {
+                master.deletedCardNames.push(targetName);
+            }
+        }
+        await this.saveMaster(master);
+        return true;
+    },
+
+    /**
+     * Exclusão definitiva: tira o nome da lista de bloqueio (deletedCardNames)
+     * e garante que o cartão não volte para nenhuma lista.
+     */
+    async purgeDeletedCard(cardName) {
+        const master = await this.getMaster(true);
+        const target = String(cardName || '').toLowerCase().trim();
+        if (!target) return true;
+        if (Array.isArray(master.deletedCardNames)) {
+            master.deletedCardNames = master.deletedCardNames.filter(n => String(n).toLowerCase().trim() !== target);
+        }
+        if (Array.isArray(master.cards)) {
+            master.cards = master.cards.filter(c => String(c.name || '').toLowerCase().trim() !== target);
+        }
+        await this.saveMaster(master);
         return true;
     },
 
@@ -1337,6 +1401,23 @@ export const db = {
         } catch (err) {
             console.warn('[Offline Fallback] Falha na exclusão da transação, salvando na fila offline:', err);
             this.addPendingAction('deleteTransaction', { id });
+            _cachedTxs = null;
+        }
+    },
+
+    async updateTransaction(id, fields) {
+        if (!navigator.onLine) {
+            this.addPendingAction('updateTransaction', { id, ...fields });
+            _cachedTxs = null;
+            return;
+        }
+
+        try {
+            await callApi('updateTransaction', { id, ...fields });
+            _cachedTxs = null;
+        } catch (err) {
+            console.warn('[Offline Fallback] Falha na edição da transação, salvando na fila offline:', err);
+            this.addPendingAction('updateTransaction', { id, ...fields });
             _cachedTxs = null;
         }
     },

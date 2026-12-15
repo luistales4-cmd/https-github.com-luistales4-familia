@@ -41,3 +41,12 @@ node_modules
 
 # Local Netlify folder
 .netlify
+
+# Backups com dados reais da família — NUNCA subir para o repositório
+backup*.json
+*-COMPLETO-*.json
+t_*.mjs
+mock.log
+
+# Backups do sistema — contêm dados reais da família
+backups/

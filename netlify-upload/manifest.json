@@ -1,0 +1,76 @@
+[
+ {
+  "name": "adapter",
+  "path": "/.netlify/functions/adapter",
+  "sha256": "f092f8cb2947846f62e70047ee958f530746783993055cad9f675dbd82c16156"
+ },
+ {
+  "name": "ai-tip",
+  "path": "/.netlify/functions/ai-tip",
+  "sha256": "4cdd8c8f85a535c0ba147d43d5c0a56d6fa975d1c31246a2feebb58adfe25dd6"
+ },
+ {
+  "name": "chat",
+  "path": "/.netlify/functions/chat",
+  "sha256": "fa4953650c6a4b71c68d54e211263c65a7633b72792d0812a4a8810ad617b61e"
+ },
+ {
+  "name": "db",
+  "path": "/.netlify/functions/db",
+  "sha256": "bfb2cba08d9aff9eb91a31bb0142ed6289c1ab03030971b625f177bc1a934d5f"
+ },
+ {
+  "name": "investments",
+  "path": "/.netlify/functions/investments",
+  "sha256": "9911695757d79f52ee35a6a11e73d2b4598bd2dd6cd34cf7a78f4b724fdf2cba"
+ },
+ {
+  "name": "whatsapp",
+  "path": "/.netlify/functions/whatsapp",
+  "sha256": "e4f4705451420fed3ebf3d36a6eb62a5ea99d6b6b3cf613635a6748edd4e5aea"
+ },
+ {
+  "path": "/api/ai-tip.js",
+  "sha256": "b4f0ff376afa5f9a6c5df48041ffe7e838e3786e1be6ffdb0848a50b9583d42c"
+ },
+ {
+  "path": "/api/chat.js",
+  "sha256": "03ca9119eaa03aec6db5bf7c52d4f1a65f048f75ced6b9707b8900ff38ccd803"
+ },
+ {
+  "path": "/api/db.js",
+  "sha256": "3b4be79d5da5db11eab1bbc1808491eb67b964f90c72a10ecb728c11d490de7a"
+ },
+ {
+  "path": "/api/investments.js",
+  "sha256": "13dc8c1a00cf45e5d489d50f09bd2b89c04a8ecc43c251fec3e391709fa714b8"
+ },
+ {
+  "path": "/api/whatsapp.js",
+  "sha256": "8ac9763794c88d563d10744d395a0a49478078cc322a8df8c5c2ceb40b303c94"
+ },
+ {
+  "path": "/netlify/functions/adapter.js",
+  "sha256": "f092f8cb2947846f62e70047ee958f530746783993055cad9f675dbd82c16156"
+ },
+ {
+  "path": "/netlify/functions/ai-tip.js",
+  "sha256": "4cdd8c8f85a535c0ba147d43d5c0a56d6fa975d1c31246a2feebb58adfe25dd6"
+ },
+ {
+  "path": "/netlify/functions/chat.js",
+  "sha256": "fa4953650c6a4b71c68d54e211263c65a7633b72792d0812a4a8810ad617b61e"
+ },
+ {
+  "path": "/netlify/functions/db.js",
+  "sha256": "bfb2cba08d9aff9eb91a31bb0142ed6289c1ab03030971b625f177bc1a934d5f"
+ },
+ {
+  "path": "/netlify/functions/investments.js",
+  "sha256": "9911695757d79f52ee35a6a11e73d2b4598bd2dd6cd34cf7a78f4b724fdf2cba"
+ },
+ {
+  "path": "/netlify/functions/whatsapp.js",
+  "sha256": "e4f4705451420fed3ebf3d36a6eb62a5ea99d6b6b3cf613635a6748edd4e5aea"
+ }
+]

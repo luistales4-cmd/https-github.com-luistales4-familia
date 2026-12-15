@@ -1331,7 +1331,7 @@ input[type="checkbox"] {
 
 @media (min-width: 768px) {
     .floating-chat-balloon {
-        bottom: 24px;
+        bottom: 92px;
         right: 24px;
     }
 }
