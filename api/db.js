@@ -8,7 +8,22 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SU
 const API_SECRET = process.env.API_SECRET_TOKEN || '';
 
 // Domínio autorizado para CORS
+// Origens liberadas: configuráveis por env (APP_ALLOWED_ORIGINS, separadas por vírgula).
+// Sempre inclui o próprio host de onde a função está rodando.
 const ALLOWED_ORIGIN = 'https://familia-chi-lac.netlify.app';
+const EXTRA_ORIGINS = (process.env.APP_ALLOWED_ORIGINS || '')
+  .split(',').map(o => o.trim().replace(/\/$/, '')).filter(Boolean);
+function originPermitida(origin, req) {
+  if (!origin) return true;
+  const limpa = origin.replace(/\/$/, '');
+  if (limpa === ALLOWED_ORIGIN) return true;
+  if (EXTRA_ORIGINS.includes(limpa)) return true;
+  if (limpa === 'http://localhost:5173' || limpa === 'http://localhost:4173' || limpa === 'http://127.0.0.1:8899') return true;
+  // mesma origem da própria função (Vercel, Netlify, previews)
+  const host = req.headers['x-forwarded-host'] || req.headers.host || '';
+  try { if (host && new URL(limpa).host === host) return true; } catch (e) {}
+  return false;
+}
 
 // Rate limiting simples em memória (por IP)
 const rateLimitMap = new Map();
@@ -46,9 +61,7 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 export default async function handler(req, res) {
   // CORS restrito ao domínio do app — não mais wildcard
   const origin = req.headers.origin || '';
-  const corsOrigin = (origin === ALLOWED_ORIGIN || origin === 'http://localhost:5173' || origin === 'http://localhost:4173')
-    ? origin
-    : ALLOWED_ORIGIN;
+  const corsOrigin = originPermitida(origin, req) ? (origin || ALLOWED_ORIGIN) : ALLOWED_ORIGIN;
 
   res.setHeader('Access-Control-Allow-Origin', corsOrigin);
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
