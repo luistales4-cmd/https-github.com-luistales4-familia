@@ -2967,30 +2967,46 @@ function setupMasterPanel() {
                     btnBackupSa.innerHTML = '<i data-lucide="loader" class="spin"></i> Buscando transações...';
                     if (typeof lucide !== 'undefined') lucide.createIcons();
 
-                    // 2. Transações de cada família (múltiplas chamadas pequenas)
-                    const allTransactions = [];
-                    const emails = new Set();
-                    allFamilies.forEach(f => {
-                        if (f.adminEmail) emails.add(f.adminEmail);
-                        (f.authorizedEmails || []).forEach(e => emails.add(e));
-                    });
-                    allUsers.forEach(u => { if (u.email) emails.add(u.email); });
-
-                    const emailList = [...emails];
-                    for (let i = 0; i < emailList.length; i++) {
-                        const pct = 30 + Math.round((i / emailList.length) * 50);
-                        setProgress(pct, `⏳ Buscando transações (${i+1}/${emailList.length})...`, 'var(--text-secondary)');
-                        try {
-                            const txs = await callApi('getTransactions', { family_email: emailList[i] });
-                            if (txs && txs.length) txs.forEach(t => allTransactions.push(t));
-                        } catch(e) { /* ignorar família sem transação */ }
+                    // 2. Transações — usa fullBackup, que traz TUDO do banco numa chamada só.
+                    // O método antigo (família por família) deixava de fora famílias que
+                    // têm lançamentos mas não estão na lista, e escondia os erros.
+                    setProgress(40, '⏳ Buscando todos os lançamentos...', 'var(--text-secondary)');
+                    let finalTxs = [];
+                    let configsRaw = [];
+                    try {
+                        const full = await db.fullBackup();
+                        configsRaw = full.configs || [];
+                        finalTxs = full.transactions || [];
+                    } catch (errFull) {
+                        // Só cai no método antigo se o fullBackup falhar — e agora AVISA.
+                        console.warn('fullBackup falhou, usando busca por família:', errFull);
+                        setProgress(45, '⚠️ Busca completa falhou, tentando por família...', 'var(--accent-orange)');
+                        const allTransactions = [];
+                        const emails = new Set();
+                        allFamilies.forEach(f => {
+                            if (f.adminEmail) emails.add(f.adminEmail);
+                            (f.authorizedEmails || []).forEach(e => emails.add(e));
+                        });
+                        allUsers.forEach(u => { if (u.email) emails.add(u.email); });
+                        const emailList = [...emails];
+                        for (let i = 0; i < emailList.length; i++) {
+                            const pct = 45 + Math.round((i / Math.max(1, emailList.length)) * 40);
+                            setProgress(pct, `⏳ Buscando transações (${i+1}/${emailList.length})...`, 'var(--text-secondary)');
+                            try {
+                                const txs = await callApi('getTransactions', { family_email: emailList[i] });
+                                if (txs && txs.length) txs.forEach(t => allTransactions.push(t));
+                            } catch(e) { console.warn('família sem transação:', emailList[i], e); }
+                        }
+                        const txMap = {};
+                        allTransactions.forEach(t => { txMap[t.id] = t; });
+                        finalTxs = Object.values(txMap);
                     }
 
-                    // Deduplicar por ID
-                    const txMap = {};
-                    allTransactions.forEach(t => { txMap[t.id] = t; });
-                    const finalTxs = Object.values(txMap);
                     const activeTxs = finalTxs.filter(t => !t.deleted);
+
+                    if (!finalTxs.length) {
+                        throw new Error('Nenhum lançamento foi encontrado. O backup NÃO foi gerado — tente novamente.');
+                    }
 
                     setProgress(90, '⏳ Gerando arquivo...', 'var(--text-secondary)');
                     btnBackupSa.innerHTML = '<i data-lucide="loader" class="spin"></i> Gerando arquivo...';
@@ -3006,9 +3022,11 @@ function setupMasterPanel() {
                             total_users: allUsers.length,
                             total_transactions: finalTxs.length,
                             active_transactions: activeTxs.length,
+                            total_configs: configsRaw.length,
                         },
                         families: allFamilies,
                         users: allUsers,
+                        configs: configsRaw,
                         transactions: finalTxs,
                     };
 
